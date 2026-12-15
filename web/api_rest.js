@@ -18,6 +18,7 @@
   }
   const g = p => call('GET', p), po = (p, b) => call('POST', p, b || undefined);
   const API = {
+    call,
     mode: 'server', demo: false,
     async init() { try { const h = await g('/health'); this.demo = !!h.demo; } catch (e) {} return this.demo; },
     async demoAccounts() { if (!this.demo) return null; try { return await g('/demo/accounts'); } catch (e) { return null; } },

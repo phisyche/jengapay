@@ -1,0 +1,167 @@
+/* Extra screens: shop (vouchers, goods, school fees), bank proof, release-all, full CRUD, profile.
+   Loaded only by the server build; app.js calls window.JP_EXTRA(ui) once it is ready. */
+window.JP_EXTRA = function (U) {
+  const { st, NAV, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, ROLE, KIND, showErr } = U;
+  const call = API.call;
+  const CATS = ['Hardware', 'Building contractor', 'Electrical', 'Plumbing', 'Supermarket', 'Wholesale', 'School', 'Agro-vet', 'Farm labour', 'Irrigation', 'Transport', 'Other'];
+  const PAY = [['till', 'Till number'], ['paybill', 'Paybill'], ['phone', 'M-Pesa phone'], ['bank', 'Bank account']];
+  const opt = (list, cur) => list.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(l)}</option>`; }).join('');
+
+  /* ---- tiny form helper: fields -> modal, handler gets values ---- */
+  const forms = {};
+  function formModal(id, title, sub, fields, label, onSubmit, danger) {
+    const f = fields.map(x => x.html ? x.html : `<div class="field"><label for="x-${x.k}">${esc(x.label)}</label>${
+      x.type === 'select' ? `<select id="x-${x.k}">${opt(x.opts, x.value)}</select>`
+        : x.type === 'textarea' ? `<textarea id="x-${x.k}" ${x.req ? 'required' : ''}>${esc(x.value || '')}</textarea>`
+          : x.type === 'check' ? `<input id="x-${x.k}" type="checkbox" ${x.value ? 'checked' : ''}>`
+            : `<input id="x-${x.k}" type="${x.type || 'text'}" value="${esc(x.value ?? '')}" ${x.req ? 'required' : ''} ${x.min != null ? `min="${x.min}"` : ''} ${x.step ? `step="${x.step}"` : ''} ${x.ph ? `placeholder="${esc(x.ph)}"` : ''} ${x.pattern ? `pattern="${x.pattern}"` : ''}>`}${x.hint ? `<div class="hint">${esc(x.hint)}</div>` : ''}</div>`).join('');
+    forms[id] = { fields, onSubmit };
+    modal(`${mhead(title, sub)}<form id="${id}"><div class="err" id="${id}-err" hidden></div>${f}<button class="btn ${danger ? 'danger' : 'primary'}" style="width:100%" type="submit">${esc(label)}</button></form>`);
+  }
+  document.addEventListener('submit', async e => {
+    const f = e.target, F = forms[f.id]; if (!F) return;
+    const btn = f.querySelector('[type=submit]'); const v = {};
+    F.fields.forEach(x => { if (!x.k) return; const el = $('#x-' + x.k); v[x.k] = x.type === 'check' ? el.checked : el.value.trim(); });
+    try { await F.onSubmit(v); } catch (err) { showErr(f.id + '-err', err); }
+    if (btn) btn.disabled = false;
+  });
+  const ok = (msg) => { closeModal(); toast(msg); refresh(true); };
+  const nz = v => (v === '' ? null : v);
+
+  /* ---- NAV ---- */
+  NAV.diaspora.splice(1, 0, ['shop', 'Send &amp; shop']);
+  NAV.admin.splice(3, 0, ['a-projects', 'Projects']);
+  Object.keys(NAV).forEach(r => NAV[r].push(['me', 'Profile']));
+
+  /* ---- Send & shop ---- */
+  const SHOP = {
+    voucher: { t: 'Send a gift voucher', d: 'Buy a supermarket voucher for family. The shop confirms the voucher code once it is paid.', cat: 'Supermarket', pill: 'Voucher' },
+    goods: { t: 'Buy goods from a wholesaler', d: 'Pay a wholesaler for stock or household goods and have it delivered to your recipient.', cat: 'Wholesale', pill: 'Delivered' },
+    school_fees: { t: 'Pay school fees', d: 'Pay the school directly with the student\'s admission number as the account.', cat: 'School', pill: 'Paid to the school' },
+  };
+  PAGES.shop = async () => `<div class="page-head"><div><h1>Send &amp; shop</h1><p>Buy for someone in Kenya from abroad. You pay here; the shop, wholesaler or school is paid only after proof.</p></div></div>
+    <div class="grid g3">${Object.entries(SHOP).map(([k, s]) => `<article class="card"><span class="chip brand">${s.pill}</span><h3 style="margin:10px 0 6px">${s.t}</h3><p class="muted">${s.d}</p><button class="btn primary" data-act="order" data-k="${k}">Start</button></article>`).join('')}</div>
+    <p class="muted small" style="margin-top:18px">Merchant names in the demo are placeholders. Live vouchers and school payments need an agreement with each merchant.</p>`;
+  async function openOrder(type) {
+    const S = SHOP[type], vs = (await API.vendors()).filter(v => v.category === S.cat);
+    if (!vs.length) return toast('No merchants available yet', 'An admin must add and verify a ' + S.cat.toLowerCase() + ' merchant.', true);
+    const fields = [
+      { k: 'vendor', label: S.cat === 'School' ? 'School' : S.cat === 'Wholesale' ? 'Wholesaler' : 'Shop', type: 'select', opts: vs.map(v => [v.id, v.name + (v.county ? ' · ' + v.county : '')]) },
+      { k: 'amount', label: 'Amount (KES)', type: 'number', min: 100, step: '1', req: 1 },
+      { k: 'rname', label: type === 'school_fees' ? 'Parent or guardian name' : 'Recipient name', req: 1 },
+      { k: 'rphone', label: 'Recipient phone', type: 'tel', ph: '0712 345 678' },
+    ];
+    if (type === 'goods') fields.push({ k: 'items', label: 'What should be delivered?', type: 'textarea', req: 1 }, { k: 'county', label: 'Delivery county' });
+    if (type === 'school_fees') fields.push({ k: 'student', label: 'Student name', req: 1 }, { k: 'adm', label: 'Admission number', req: 1, hint: 'Used as the account number when the school is paid.' }, { k: 'term', label: 'Term', ph: 'Term 1 2027' });
+    fields.push({ k: 'note', label: 'Note (optional)', type: 'textarea' });
+    formModal('orderform', S.t, 'Next you choose how to pay.', fields, 'Continue to payment', async v => {
+      const r = await call('POST', '/orders', {
+        type, vendor_id: +v.vendor, amount_kes: +v.amount, recipient_name: v.rname, recipient_phone: nz(v.rphone || ''), items: nz(v.items || ''), delivery_county: nz(v.county || ''),
+        student_name: nz(v.student || ''), admission_no: nz(v.adm || ''), term: nz(v.term || ''), note: nz(v.note || ''),
+      });
+      closeModal(); toast('Order created', 'Add funds to send it.'); go('project', r.project_id); setTimeout(() => U.openFund(r.project_id), 400);
+    });
+  }
+
+  /* ---- bank proof + cancel ---- */
+  X.cancel = x => (x.status === 'pending' ? ` <button class="btn sm danger" data-act="fcancel" data-id="${esc(x.id)}">Cancel</button>` : '');
+  X.bankProof = (m, r) => {
+    const box = document.createElement('form'); box.id = 'proofform'; box.style.marginTop = '14px';
+    box.innerHTML = `<div class="err" id="proofform-err" hidden></div><div class="field"><label for="x-pref">Your bank transfer reference</label><input id="x-pref" required minlength="3" placeholder="e.g. FT26349ABC"></div><div class="field"><label for="x-purl">Link to your transfer slip (optional)</label><input id="x-purl" type="url" placeholder="https://"></div><button class="btn primary" type="submit">I've sent it</button>`;
+    m.querySelector('.modal').appendChild(box);
+    forms.proofform = { fields: [{ k: 'pref' }, { k: 'purl' }], onSubmit: async v => { await call('POST', `/fundings/${r.id}/proof`, { reference: v.pref, proof_url: nz(v.purl) }); ok('Thanks. We will confirm once the money reaches our account.'); } };
+  };
+
+  /* ---- project header: release all, edit, delete/archive ---- */
+  X.proj = (p, role) => {
+    if (role !== 'owner' && role !== 'admin') return '';
+    const ready = (p.milestones || []).some(m => m.status === 'VERIFIED' || (m.status === 'SUBMITTED' && !p.require_inspector));
+    return `<div class="row" style="margin:14px 0">${ready ? '<button class="btn primary" data-act="releaseall">Release all ready tranches</button>' : ''}<button class="btn" data-act="editproj" data-id="${esc(p.id)}">Edit project</button><button class="btn danger" data-act="delproj" data-id="${esc(p.id)}">Delete</button></div>`;
+  };
+  X.ms = (m, p, role) => ((role === 'owner' || role === 'admin') && ['PLANNED', 'SUBMITTED'].includes(m.status)
+    ? `<button class="btn sm" data-act="editms" data-id="${esc(m.id)}" data-t="${esc(m.title)}" data-a="${m.amount_kes}">Edit</button><button class="btn sm danger" data-act="delms" data-id="${esc(m.id)}">Remove</button>` : '');
+
+  /* ---- admin pages ---- */
+  PAGES['a-projects'] = async () => {
+    const ps = await call('GET', '/admin/projects');
+    return head('Projects', 'Every project on the platform.') + table(['Project', 'Owner', 'Kind', '>Budget', '>Funded', '>Released', 'Status', ''], ps.map(p => [`<b>${esc(p.name)}</b>`, esc(p.owner), esc(KIND[p.kind] || p.kind), kes(p.budget_kes), kes(p.funded_kes), kes(p.released_kes), `<span class="chip ${p.status === 'active' ? 'ok' : ''}">${esc(p.status)}</span>`,
+      `<button class="btn sm" data-act="open" data-id="${p.id}">Open</button> <button class="btn sm" data-act="archproj" data-id="${p.id}" data-s="${p.status === 'active' ? 'archived' : 'active'}">${p.status === 'active' ? 'Archive' : 'Restore'}</button> <button class="btn sm danger" data-act="delproj" data-id="${p.id}">Delete</button>`]), 'No projects');
+  };
+  PAGES['a-users'] = async () => {
+    const us = await API.adminUsers();
+    return `<div class="page-head"><div><h1>People</h1><p>Create, edit, suspend and remove accounts.</p></div><button class="btn primary" data-act="newuser">New user</button></div>` +
+      table(['Name', 'Email', 'Role', 'Country', 'Identity', 'Status', ''], us.map(u => [`<b>${esc(u.name)}</b>${u.phone ? `<div class="muted small">${esc(u.phone)}</div>` : ''}`, esc(u.email), ROLE[u.role], esc(u.country || '-'), `<span class="chip ${u.kyc_status === 'verified' ? 'ok' : 'warn'}">${u.kyc_status}</span>`, u.disabled ? '<span class="chip bad">Suspended</span>' : '<span class="chip ok">Active</span>',
+        `<button class="btn sm" data-act="edituser" data-id="${u.id}">Edit</button> ${u.kyc_status !== 'verified' ? `<button class="btn sm" data-act="kyc" data-id="${u.id}">Verify ID</button> ` : ''}<button class="btn sm" data-act="togguser" data-id="${u.id}" data-d="${u.disabled ? 0 : 1}">${u.disabled ? 'Enable' : 'Suspend'}</button> <button class="btn sm danger" data-act="deluser" data-id="${u.id}">Delete</button>`]), 'No users');
+  };
+  PAGES['a-vendors'] = async () => {
+    const vs = await API.adminVendors();
+    return `<div class="page-head"><div><h1>Vendors</h1><p>Verify payout accounts before anyone can be paid. Add, edit or remove merchants.</p></div><button class="btn primary" data-act="newvendor">New vendor</button></div>` +
+      table(['Business', 'Category', 'Payout', 'KRA PIN', 'Status', ''], vs.map(v => [`<b>${esc(v.name)}</b><div class="muted small">${esc(v.county || '')}</div>`, esc(v.category), `${esc(v.payout_type)} ${esc(v.payout_account)}${v.payout_reference ? `<div class="muted small">ref ${esc(v.payout_reference)}</div>` : ''}`, esc(v.kra_pin || '-'), `<span class="chip ${v.status === 'verified' ? 'ok' : v.status === 'pending' ? 'warn' : 'bad'}">${esc(v.status)}</span>`,
+        `<button class="btn sm" data-act="editvendor" data-id="${v.id}">Edit</button> ${v.status !== 'verified' ? `<button class="btn sm primary" data-act="vverify" data-id="${v.id}">Verify</button> ` : ''}${v.status !== 'suspended' ? `<button class="btn sm" data-act="vsuspend" data-id="${v.id}">Suspend</button> ` : ''}<button class="btn sm danger" data-act="delvendor" data-id="${v.id}">Delete</button>`]), 'No vendors');
+  };
+  const origF = PAGES['a-fundings'];
+  PAGES['a-fundings'] = async () => {
+    const html = await origF(), fs = await API.adminFundings(), by = Object.fromEntries(fs.map(f => [String(f.id), f]));
+    return html.replace(/<button class="btn sm[^"]*" data-act="markrecv" data-id="(\d+)">/g, (m, id) => {
+      const f = by[id], pr = f && f.proof_ref ? `<div class="muted small">Sender ref: ${esc(f.proof_ref)}${f.proof_url && /^https:/.test(f.proof_url) ? ` · <a href="${esc(f.proof_url)}" target="_blank" rel="noopener">slip</a>` : ''}</div>` : '';
+      return pr + m + '';
+    }).replace(/(<button class="btn sm[^"]*" data-act="markrecv" data-id="(\d+)">[^<]*<\/button>)/g, `$1 <button class="btn sm danger" data-act="freject" data-id="$2">Reject</button>`);
+  };
+
+  /* ---- profile ---- */
+  PAGES.me = async () => {
+    const u = await API.session();
+    return `<div class="page-head"><div><h1>Your profile</h1><p>${esc(u.email)} · ${ROLE[u.role]}</p></div></div>
+    <div class="grid g2"><div class="card"><h3>Details</h3><div class="stack" style="margin-top:10px"><div class="row between"><span class="muted">Name</span><b>${esc(u.name)}</b></div><div class="row between"><span class="muted">Country</span><b>${esc(u.country || '-')}</b></div><div class="row between"><span class="muted">Phone</span><b>${esc(u.phone || '-')}</b></div></div><div class="row" style="margin-top:14px"><button class="btn primary" data-act="editme">Edit details</button></div></div>
+    <div class="card"><h3>Security</h3><p class="muted">Use at least 10 characters.</p><div class="row"><button class="btn" data-act="chpw">Change password</button>${u.role === 'admin' ? '' : '<button class="btn danger" data-act="delme">Delete my account</button>'}</div></div></div>`;
+  };
+  const origDash = PAGES.dashboard;
+  PAGES.dashboard = async () => (await origDash()) + `<div class="row" style="margin-top:22px"><button class="btn" data-act="editmybiz">Edit business profile</button></div><p class="muted small">Changing your payout account sends your profile back for verification.</p>`;
+
+  /* ---- actions ---- */
+  const vfields = v => [
+    { k: 'name', label: 'Business name', value: v.name, req: 1 }, { k: 'cat', label: 'Category', type: 'select', opts: CATS, value: v.category },
+    { k: 'county', label: 'County', value: v.county || '' }, { k: 'ptype', label: 'Paid via', type: 'select', opts: PAY, value: v.payout_type || 'till' },
+    { k: 'acct', label: 'Till, paybill, phone or account number', value: v.payout_account, req: 1 }, { k: 'ref', label: 'Account reference (paybill)', value: v.payout_reference || '' }, { k: 'kra', label: 'KRA PIN', value: v.kra_pin || '' },
+  ];
+  const vbody = v => ({ name: v.name, category: v.cat, county: nz(v.county), payout_type: v.ptype, payout_account: v.acct, payout_reference: nz(v.ref), kra_pin: nz(v.kra) });
+  const A = {
+    order: (el) => openOrder(el.dataset.k),
+    fcancel: async (el) => { if (await ask('Cancel this payment?', 'Only do this if you have not sent the money. A late payment would be held for review.', 'Cancel payment', true)) guard(() => call('POST', `/fundings/${el.dataset.id}/cancel`), 'Payment cancelled'); },
+    freject: (el) => formModal('rejfund', 'Reject this payment', 'The sender is told why.', [{ k: 'why', label: 'Reason', type: 'textarea', req: 1 }], 'Reject', async v => { await call('POST', `/admin/fundings/${el.dataset.id}/reject`, { reason: v.why }); ok('Payment rejected'); }, 1),
+    releaseall: async () => {
+      if (!await ask('Release all ready tranches?', 'Every milestone that has its proof (and inspector sign-off where required) is paid now. Staged projects pay in order.', 'Release')) return;
+      try { const r = await call('POST', `/projects/${st.route.id}/release-ready`); toast(`Released ${r.released.length} tranche(s)`, `${kes(r.released_kes)} sent${r.skipped.length ? `, ${r.skipped.length} skipped: ${r.skipped.map(s => s.reason || s).slice(0, 2).join('; ')}` : ''}`); refresh(true); } catch (e) { toast('Could not release', e.message, true); }
+    },
+    editproj: async (el) => {
+      const p = await API.project(el.dataset.id), s = p.summary;
+      formModal('editproj', 'Edit project', '', [{ k: 'name', label: 'Name', value: p.name, req: 1 }, { k: 'desc', label: 'Description', type: 'textarea', value: p.description || '' }, { k: 'county', label: 'County', value: p.county || '' },
+        { k: 'budget', label: 'Budget (KES)', type: 'number', value: s.budget_kes, min: 1, step: '1', hint: 'Cannot be lower than what is already planned.' }, { k: 'rcpt', label: 'Require a receipt before each payment', type: 'check', value: p.require_receipt }, { k: 'stg', label: 'Pay in stages (earlier tranches first)', type: 'check', value: p.staged }], 'Save',
+        async v => { await call('PATCH', `/projects/${p.id}`, { name: v.name, description: v.desc, county: nz(v.county), budget_kes: +v.budget, require_receipt: v.rcpt, staged: v.stg }); ok('Project updated'); });
+    },
+    delproj: async (el) => { if (await ask('Delete this project?', 'Only possible while no money has been received. Otherwise archive it.', 'Delete', true)) { try { await call('DELETE', `/projects/${el.dataset.id}`); toast('Project deleted'); if (st.route.name === 'project') goTop(st.user.role === 'admin' ? 'a-projects' : 'projects'); else refresh(true); } catch (e) { toast('Cannot delete', e.message + (/fund|pay/i.test(e.message) ? ' Archive it instead.' : ''), true); } } },
+    archproj: (el) => guard(() => call('PATCH', `/projects/${el.dataset.id}`, { status: el.dataset.s }), 'Project updated'),
+    editms: (el) => formModal('editms', 'Edit milestone', '', [{ k: 't', label: 'What gets done', value: el.dataset.t, req: 1 }, { k: 'a', label: 'Amount (KES)', type: 'number', value: el.dataset.a, min: 1, step: '1', req: 1 }], 'Save', async v => { await call('PATCH', `/milestones/${el.dataset.id}`, { title: v.t, amount_kes: +v.a }); ok('Milestone updated'); }),
+    delms: async (el) => { if (await ask('Remove this milestone?', 'Its planned amount goes back to the unplanned budget.', 'Remove', true)) guard(() => call('DELETE', `/milestones/${el.dataset.id}`), 'Milestone removed'); },
+    newuser: () => formModal('newuser', 'New user', '', [{ k: 'name', label: 'Full name', req: 1 }, { k: 'email', label: 'Email', type: 'email', req: 1 }, { k: 'role', label: 'Role', type: 'select', opts: Object.entries(ROLE) }, { k: 'country', label: 'Country (2 letters)', value: 'KE', pattern: '[A-Za-z]{2}' }, { k: 'phone', label: 'Phone' }, { k: 'pw', label: 'Temporary password', type: 'text', req: 1, hint: 'At least 10 characters.' }, { k: 'kyc', label: 'Identity already verified', type: 'check' }], 'Create user',
+      async v => { await call('POST', '/admin/users', { name: v.name, email: v.email, role: v.role, country: v.country, phone: nz(v.phone), password: v.pw, kyc_status: v.kyc ? 'verified' : 'unverified' }); ok('User created'); }),
+    edituser: async (el) => {
+      const u = await call('GET', `/admin/users/${el.dataset.id}`);
+      formModal('edituser', 'Edit user', u.email, [{ k: 'name', label: 'Full name', value: u.name, req: 1 }, { k: 'email', label: 'Email', type: 'email', value: u.email, req: 1 }, { k: 'role', label: 'Role', type: 'select', opts: Object.entries(ROLE), value: u.role }, { k: 'country', label: 'Country', value: u.country || '' }, { k: 'phone', label: 'Phone', value: u.phone || '' }, { k: 'pw', label: 'New password (leave blank to keep)', type: 'text' }], 'Save',
+        async v => { const b = { name: v.name, email: v.email, role: v.role, country: v.country || undefined, phone: v.phone }; if (v.pw) b.password = v.pw; await call('PATCH', `/admin/users/${u.id}`, b); ok('User updated'); });
+    },
+    togguser: (el) => guard(() => call('PATCH', `/admin/users/${el.dataset.id}`, { disabled: el.dataset.d === '1' }), el.dataset.d === '1' ? 'Account suspended' : 'Account enabled'),
+    deluser: async (el) => { if (await ask('Delete this account?', 'Accounts with projects or payments cannot be deleted; suspend them instead.', 'Delete', true)) { try { await call('DELETE', `/admin/users/${el.dataset.id}`); toast('Account deleted'); refresh(true); } catch (e) { toast('Cannot delete', e.message, true); } } },
+    newvendor: () => formModal('newvendor', 'New vendor', 'Admin-created vendors are verified straight away.', vfields({ name: '', category: 'Hardware', payout_account: '' }), 'Create vendor', async v => { await call('POST', '/admin/vendors', { ...vbody(v), status: 'verified' }); ok('Vendor created'); }),
+    editvendor: async (el) => {
+      const v = (await API.adminVendors()).find(x => String(x.id) === el.dataset.id);
+      formModal('editvendor', 'Edit vendor', '', vfields(v), 'Save', async x => { await call('PATCH', `/admin/vendors/${v.id}`, vbody(x)); ok('Vendor updated'); });
+    },
+    delvendor: async (el) => { if (await ask('Delete this vendor?', 'Vendors with milestones cannot be deleted; suspend them instead.', 'Delete', true)) { try { await call('DELETE', `/admin/vendors/${el.dataset.id}`); toast('Vendor deleted'); refresh(true); } catch (e) { toast('Cannot delete', e.message, true); } } },
+    editmybiz: async () => { const v = await call('GET', '/vendors/me'); formModal('editmybiz', 'Edit business profile', 'Changing payout details or KRA PIN needs re-verification.', vfields(v), 'Save', async x => { const r = await call('PATCH', '/vendors/me', vbody(x)); ok(r && r.status === 'pending' ? 'Saved. Waiting for re-verification.' : 'Profile saved'); }); },
+    editme: async () => { const u = await API.session(); formModal('editme', 'Edit details', '', [{ k: 'name', label: 'Full name', value: u.name, req: 1 }, { k: 'country', label: 'Country (2 letters)', value: u.country || '', pattern: '[A-Za-z]{2}' }, { k: 'phone', label: 'Phone', value: u.phone || '' }], 'Save', async v => { const r = await call('PATCH', '/me', { name: v.name, country: v.country || undefined, phone: v.phone }); st.user = { ...st.user, name: r.name }; closeModal(); toast('Profile updated'); goTop('me'); }); },
+    chpw: () => formModal('chpw', 'Change password', '', [{ k: 'cur', label: 'Current password', type: 'password', req: 1 }, { k: 'nw', label: 'New password', type: 'password', req: 1, hint: 'At least 10 characters.' }], 'Change password', async v => { await call('POST', '/me/password', { current: v.cur, new: v.nw }); ok('Password changed'); }),
+    delme: () => formModal('delme', 'Delete my account', 'This cannot be undone. Accounts with projects or payments cannot be deleted.', [{ k: 'x', label: 'Type DELETE to confirm', req: 1 }], 'Delete my account', async v => { if (v.x !== 'DELETE') throw new Error('Type DELETE to confirm'); await call('DELETE', '/me'); closeModal(); API.logout(); location.reload(); }, 1),
+  };
+  document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el && A[el.dataset.act]) A[el.dataset.act](el); });
+};

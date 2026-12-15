@@ -32,7 +32,7 @@ a{color:var(--brand)}button,input,select,textarea{font:inherit;color:inherit}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:700;font-size:1.15rem;color:var(--ink);text-decoration:none}
 .brand svg{width:28px;height:28px}
 .nav{display:flex;gap:2px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
-.nav button{background:none;border:0;padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:500;white-space:nowrap}
+.nav button{background:none;border:0;padding:8px 9px;font-size:14px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:500;white-space:nowrap}
 .nav button:hover{background:var(--surface-2);color:var(--ink)}
 .nav button[aria-current="page"]{background:var(--brand-soft);color:var(--brand-strong);font-weight:600}
 .pill-live{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;color:var(--muted);padding:4px 9px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}

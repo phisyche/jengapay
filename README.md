@@ -63,3 +63,12 @@ KES methods have no FX spread. Fees per method come from `METHOD_FEE_BPS` (defau
 - Schema is created with `create_all`; add Alembic before the first schema change on a live database.
 - Realtime hub is in-process: run one instance, or move to Redis/Postgres LISTEN before scaling out.
 - Not built yet: SMS/WhatsApp notifications, card PSP, bank payouts (PesaLink), photo upload storage, KYC provider, licence/compliance work.
+
+
+## Orders, school fees and merchants
+
+- **Send & shop** (senders): gift vouchers from supermarkets, goods from wholesalers, school fees. Each order is a one-milestone project that requires evidence (voucher code, delivery note or receipt) before the merchant is paid. School fees use the admission number as the paybill account.
+- **Merchant names in the seed (Naivas, Kanini Haraka and the wholesalers/schools) are demo placeholders.** Real vouchers, wholesale delivery and school payments need an agreement with each merchant.
+- **Release all ready tranches** approves every eligible milestone in order (staged projects pay earlier tranches first).
+- **Bank transfer:** the sender submits their bank reference (and optional slip link); an admin confirms or rejects. Pending payments can be cancelled; a late payment after cancelling is parked in suspense.
+- **CRUD:** admins create/edit/suspend/delete users, vendors and projects; everyone edits their profile and password; vendors edit their business (payout changes trigger re-verification); owners edit or remove milestones and evidence before approval. Deletes are blocked when money has moved: suspend or archive instead.

@@ -221,7 +221,8 @@ def admin_fundings(admin: User = Depends(require_admin), db: Session = Depends(g
         out.append({"id": f.id, "status": f.status, "project_id": f.project_id, "sender": db.get(User, f.user_id).name,
                     "currency": f.source_ccy, "send_amount": f.source_minor / 100, "gross_kes": f.gross_kes / 100,
                     "fee_kes": f.fee_kes / 100, "net_kes": f.net_kes / 100, "at": f.created_at.isoformat() + "Z",
-                    "method": f.method, "receipt": f.receipt, "provider_ref": f.provider_ref, "note": f.note})
+                    "method": f.method, "receipt": f.receipt, "provider_ref": f.provider_ref, "note": f.note,
+                    "proof_ref": f.proof_ref, "proof_url": f.proof_url})
     return out
 
 

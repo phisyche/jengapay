@@ -36,7 +36,7 @@ a{color:var(--brand)}button,input,select,textarea{font:inherit;color:inherit}
 .brand{display:flex;align-items:center;gap:9px;font-family:var(--display);font-weight:700;font-size:1.15rem;color:var(--ink);text-decoration:none}
 .brand svg{width:28px;height:28px}
 .nav{display:flex;gap:2px;overflow-x:auto;flex:1;min-width:0;scrollbar-width:none}
-.nav button{background:none;border:0;padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:500;white-space:nowrap}
+.nav button{background:none;border:0;padding:8px 9px;font-size:14px;border-radius:8px;color:var(--muted);cursor:pointer;font-weight:500;white-space:nowrap}
 .nav button:hover{background:var(--surface-2);color:var(--ink)}
 .nav button[aria-current="page"]{background:var(--brand-soft);color:var(--brand-strong);font-weight:600}
 .pill-live{display:inline-flex;align-items:center;gap:6px;font-size:.78rem;color:var(--muted);padding:4px 9px;border:1px solid var(--line);border-radius:99px;background:var(--surface)}
@@ -369,7 +369,7 @@ td.r,th.r{text-align:right}
   const num = (n, d = 2) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: d });
   const ago = iso => { const s = Math.max(1, (Date.now() - new Date(iso)) / 1000); if (s < 60) return 'just now'; if (s < 3600) return Math.floor(s / 60) + ' min ago'; if (s < 86400) return Math.floor(s / 3600) + ' h ago'; return Math.floor(s / 86400) + ' d ago'; };
   const ROLE = { diaspora: 'Sender abroad', family: 'Family member', vendor: 'Vendor', inspector: 'Site inspector', admin: 'Admin' };
-  const KIND = { house_build: 'House build', business_startup: 'Business start-up', land: 'Land', farming: 'Farming', service: 'Service or trade', school_fees: 'School fees', medical: 'Medical', other: 'Other' };
+  const KIND = { house_build: 'House build', business_startup: 'Business start-up', land: 'Land', farming: 'Farming', service: 'Service or trade', school_fees: 'School fees', medical: 'Medical', voucher: 'Gift voucher', goods: 'Goods order', other: 'Other' };
   const NAV = {
     diaspora: [['projects', 'Projects'], ['vendors', 'Vendors']], family: [['projects', 'Projects']], vendor: [['dashboard', 'My business']], inspector: [['queue', 'Site checks']],
     admin: [['overview', 'Overview'], ['a-vendors', 'Vendors'], ['a-users', 'People'], ['a-payouts', 'Payouts'], ['a-fundings', 'Funding'], ['a-unmatched', 'Unmatched'], ['a-ledger', 'Ledger'], ['a-audit', 'Activity']],
@@ -388,7 +388,7 @@ td.r,th.r{text-align:right}
   };
   const EVTXT = { project_created: 'Project created', funding_started: 'Payment started', funding_succeeded: 'Funds received into escrow', funding_failed: 'Payment failed', milestone_created: 'Milestone added', evidence_added: 'Evidence submitted', milestone_verified: 'Inspector verified the work', milestone_rejected: 'Sent back for rework', payout_created: 'Payment approved', payout_succeeded: 'Payment delivered to vendor', payout_failed: 'Payout failed, funds returned to escrow', inspector_added: 'Inspector added', viewer_added: 'Family member added', vendor_verified: 'Vendor verified', kyc_verified: 'Identity verified', vendor_suspended: 'Vendor suspended', payout_manual_settle: 'Payout settled by admin', unmatched_payment: 'Payment received that could not be matched', unmatched_refunded: 'Unmatched payment refunded', bank_marked_received: 'Bank transfer confirmed' };
   const METH = [['mpesa_stk', 'M-Pesa prompt', 'We ask your phone for the PIN'], ['mpesa_paybill', 'M-Pesa Paybill', 'Pay from any M-Pesa line'], ['bank', 'Bank transfer', 'Wire from your bank'], ['card', 'Card', 'Visa or Mastercard']];
-  const EVK = { photo: 'Photo', receipt: 'Receipt', delivery_note: 'Delivery note' };
+  const EVK = { photo: 'Photo', receipt: 'Receipt', delivery_note: 'Delivery note', voucher: 'Voucher code' };
   let qiv;
   const ML = Object.fromEntries(METH.map(m => [m[0], m[1]]));
 
@@ -512,7 +512,7 @@ td.r,th.r{text-align:right}
           + (owner && p.milestones.length ? `<div style="margin-top:14px"><button class="btn" data-act="addms">Add milestone</button></div>` : '');
       } else if (tab === 'funding') {
         const f = await API.fundings(id);
-        body = table(['When', 'Method', 'Sent', '>To escrow', 'Status', ''], f.map(x => [ago(x.at), esc(ML[x.method] || 'Card'), `${num(x.send_amount)} ${x.currency}`, kes(x.net_kes), `<span class="chip ${x.status === 'succeeded' ? 'ok' : x.status === 'failed' ? 'bad' : 'warn'}" title="${esc(x.note || x.receipt || '')}">${x.status === 'succeeded' ? 'Received' : x.status === 'failed' ? 'Failed' : 'Awaiting payment'}</span>${x.receipt ? `<div class="muted small">${esc(x.receipt)}</div>` : ''}`, x.status === 'pending' && owner ? (x.method && x.method !== 'card' ? `<button class="btn sm primary" data-act="paysteps" data-id="${esc(x.id)}">Payment steps</button>` : `<button class="btn sm primary" data-act="paypending" data-ref="${esc(x.provider_ref)}" data-amt="${x.send_amount}" data-ccy="${x.currency}">Complete payment</button>`) : '']), 'No payments yet. Add funds to get started.');
+        body = table(['When', 'Method', 'Sent', '>To escrow', 'Status', ''], f.map(x => [ago(x.at), esc(ML[x.method] || 'Card'), `${num(x.send_amount)} ${x.currency}`, kes(x.net_kes), `<span class="chip ${x.status === 'succeeded' ? 'ok' : x.status === 'failed' ? 'bad' : 'warn'}" title="${esc(x.note || x.receipt || '')}">${x.status === 'succeeded' ? 'Received' : x.status === 'failed' ? 'Failed' : 'Awaiting payment'}</span>${x.receipt ? `<div class="muted small">${esc(x.receipt)}</div>` : ''}`, x.status === 'pending' && owner ? (x.method && x.method !== 'card' ? `<button class="btn sm primary" data-act="paysteps" data-id="${esc(x.id)}">Payment steps</button>` : `<button class="btn sm primary" data-act="paypending" data-ref="${esc(x.provider_ref)}" data-amt="${x.send_amount}" data-ccy="${x.currency}">Complete payment</button>`) + X.cancel(x) : '']), 'No payments yet. Add funds to get started.');
       } else if (tab === 'activity') {
         const t = await API.timeline(id);
         body = t.length ? `<div class="card flat feed">${t.map(e => `<div class="feed-item"><span class="feed-dot"></span><div class="grow"><b>${esc(EVTXT[e.action] || e.action)}</b>${evDetail(e)}<div class="muted small">${ago(e.at)}</div></div></div>`).join('')}</div>` : empty('No activity yet');
@@ -524,7 +524,7 @@ td.r,th.r{text-align:right}
       <div class="page-head"><div><div class="row"><span class="chip brand">${KIND[p.kind] || ''}</span>${p.require_inspector ? '<span class="chip info">Inspector sign-off required</span>' : ''}${p.require_receipt ? '<span class="chip info">Receipt required</span>' : ''}${p.staged ? '<span class="chip info">Paid in stages</span>' : ''}${role === 'viewer' ? '<span class="chip">View only</span>' : ''}</div><h1 style="margin-top:8px">${esc(p.name)}</h1><p>${esc(p.county || '')}${p.description ? ' · ' + esc(p.description) : ''}</p></div>${owner ? '<button class="btn primary" data-act="fund">Add funds</button>' : ''}</div>
       <div class="card"><div class="grid g4">${kv('Budget', kes(s.budget_kes))}${kv('Funded', kes(s.funded_kes))}${kv('In escrow', kes(s.escrow_kes))}${kv('Released', kes(s.released_kes))}</div><div style="margin-top:16px">${bar(s)}</div>
       <div class="stat-note">${num(s.progress_pct, 1)}% of the budget has reached vendors${s.in_flight_kes ? ` · ${kes(s.in_flight_kes)} on its way` : ''}${s.allocated_kes > s.funded_kes ? ` · ${kes(s.allocated_kes - s.funded_kes)} of planned work is not funded yet` : ''}</div></div>
-      <div class="tabs" role="tablist">${[['milestones', 'Milestones'], ['funding', 'Funding'], ['activity', 'Activity'], ['people', 'People']].map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>${body}`;
+      ${X.proj(p, role)}<div class="tabs" role="tablist">${[['milestones', 'Milestones'], ['funding', 'Funding'], ['activity', 'Activity'], ['people', 'People']].map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>${body}`;
     },
     async vendors() {
       const vs = await API.vendors(), cats = ['All', ...new Set(vs.map(v => v.category))], f = st.filter;
@@ -580,7 +580,7 @@ td.r,th.r{text-align:right}
       ${(owner || insp) && ['SUBMITTED', 'VERIFIED'].includes(m.status) ? `<button class="btn sm danger" data-act="reject" data-id="${esc(m.id)}">Send back</button>` : ''}
       ${canApprove ? `<button class="btn sm primary" data-act="approve" data-id="${esc(m.id)}" data-amt="${m.amount_kes}" data-v="${esc(m.vendor)}">Approve and pay</button>` : ''}
       ${owner && m.status === 'SUBMITTED' && p.require_inspector ? '<span class="muted small">Waiting for the inspector to verify</span>' : ''}
-      ${owner && fail ? `<button class="btn sm primary" data-act="retry" data-id="${esc(m.id)}">Retry payout</button>` : ''}</div></div>`;
+      ${owner && fail ? `<button class="btn sm primary" data-act="retry" data-id="${esc(m.id)}">Retry payout</button>` : ''}${X.ms(m, p, role)}</div></div>`;
   }
   function vendorForm() {
     return `<form id="vendorform"><div class="err" id="verr" hidden></div><div class="field"><label for="v-name">Business name</label><input id="v-name" required minlength="2"></div><div class="two"><div class="field"><label for="v-cat">Category</label><select id="v-cat">${['Building materials', 'Contractor', 'Roofing', 'Electrical & plumbing', 'Shop fit-out', 'Steel & welding', 'Legal & licences', 'School', 'Other'].map(c => `<option>${c}</option>`).join('')}</select></div><div class="field"><label for="v-county">County</label><input id="v-county" placeholder="Kiambu"></div></div>
@@ -628,6 +628,7 @@ td.r,th.r{text-align:right}
     fundCtx = { set: m => { method = m; paint(); if (m.startsWith('mpesa') && !(parseFloat($('#f-amt').value) >= 10 && Number.isInteger(parseFloat($('#f-amt').value)))) $('#f-amt').value = 5000; upd(); } };
     $('#f-ccy').onchange = upd; $('#f-amt').oninput = deb; paint(); upd();
   }
+  const X = { cancel: () => '', proj: () => '', ms: () => '', bankProof: () => {} };
   let fundCtx = null;
   const copyBtn = v => `<button type="button" class="btn sm" data-act="copy" data-v="${esc(v)}">Copy</button>`;
   const irow = (k, v, c) => `<div class="line"><span class="muted">${k}</span><span class="row"><b class="num">${esc(v)}</b>${c ? copyBtn(v) : ''}</span></div>`;
@@ -638,7 +639,7 @@ td.r,th.r{text-align:right}
     else body = `<p class="muted">Send exactly this amount from your bank and quote the reference. An admin confirms receipt, usually within one working day.</p><div class="quote">${irow('Bank', ins.bank)}${irow('Account name', ins.account_name, 1)}${irow('Account number', ins.account_no, 1)}${ins.swift ? irow('SWIFT', ins.swift, 1) : ''}${irow('Reference', ins.reference, 1)}${irow('Amount', num(ins.amount) + ' ' + ins.currency, 0)}</div>`;
     const m = modal(`${mhead(ML[r.method] || 'Payment', 'Payment ' + (r.provider_ref || ''))}${body}<div class="row" style="justify-content:flex-end;margin-top:14px">${demo && r.method !== 'bank' ? '<button class="btn danger" data-act="paydecline">Demo: cancel</button><button class="btn primary" data-act="payok">Demo: I paid</button>' : ''}<button class="btn" data-act="close">${r.method === 'bank' ? 'Done' : 'Close'}</button></div>`);
     m.dataset.fid = r.id; m.dataset.ref = r.provider_ref; m._f = r;
-    if (r.method === 'bank') return;
+    if (r.method === 'bank') { X.bankProof(m, r); return; }
     const iv = setInterval(async () => {
       const cur = $('#modal'); if (!cur || cur.dataset.fid !== String(r.id)) return clearInterval(iv);
       try { const x = (await API.fundings(r.project_id)).find(y => String(y.id) === String(r.id)); if (x && x.status !== 'pending') { clearInterval(iv); closeModal(); toast(x.status === 'succeeded' ? 'Payment received' : 'Payment did not go through', x.status === 'succeeded' ? 'Funds are now in escrow.' : (x.note || ''), x.status !== 'succeeded'); refresh(true); } } catch (e) {}
@@ -661,7 +662,7 @@ td.r,th.r{text-align:right}
     $('#msform').dataset.pid = pid;
   }
   function openEvidence(id) {
-    modal(`${mhead('Add evidence', 'Link to photos or a short video. Add the location if you are on site.')}<form id="evform"><div class="err" id="eerr" hidden></div><div class="field"><label for="e-kind">What are you submitting?</label><select id="e-kind"><option value="photo">Photo or video of the work</option><option value="receipt">Receipt (till or Paybill confirmation)</option><option value="delivery_note">Delivery note</option></select></div><div class="field"><label for="e-url">Link to the file</label><input id="e-url" type="url" required placeholder="https://"></div><div class="field"><label for="e-note">What does it show?</label><textarea id="e-note"></textarea></div><div class="row"><button class="btn" type="button" data-act="geo">Use my location</button><span class="muted small" id="geo">Optional</span></div><button class="btn primary" style="width:100%;margin-top:16px" type="submit">Submit evidence</button></form>`);
+    modal(`${mhead('Add evidence', 'Link to photos or a short video. Add the location if you are on site.')}<form id="evform"><div class="err" id="eerr" hidden></div><div class="field"><label for="e-kind">What are you submitting?</label><select id="e-kind"><option value="photo">Photo or video of the work</option><option value="receipt">Receipt (till or Paybill confirmation)</option><option value="delivery_note">Delivery note</option><option value="voucher">Voucher code or e-gift link</option></select></div><div class="field"><label for="e-url">Link to the file</label><input id="e-url" type="url" required placeholder="https://"></div><div class="field"><label for="e-note">What does it show?</label><textarea id="e-note"></textarea></div><div class="row"><button class="btn" type="button" data-act="geo">Use my location</button><span class="muted small" id="geo">Optional</span></div><button class="btn primary" style="width:100%;margin-top:16px" type="submit">Submit evidence</button></form>`);
     $('#evform').dataset.id = id;
   }
   async function openMs(id) {
@@ -740,6 +741,7 @@ td.r,th.r{text-align:right}
     if (API.needsSeed) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="margin-top:12vh;max-width:560px"><h2>Start the demo</h2><p class="muted">The shared sandbox is empty. Load the sample families, vendors and projects so everyone can try it.</p><button class="btn primary" id="seedbtn">Load demo data</button></div></div>`; $('#seedbtn').onclick = async () => { $('#seedbtn').disabled = true; try { await API.resetDemo(); API.needsSeed = false; boot(); } catch (e) { toast('Could not load demo data', e.message, true); $('#seedbtn').disabled = false; } }; return; }
     const me = await API.session(); if (me) { st.user = me; start(); } else $('#app').innerHTML = authView();
   }
+  if (window.JP_EXTRA) window.JP_EXTRA({ st, NAV, HOME, KIND, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, chipStatus, openFund, showErr, ROLE });
   let booted = false; const once = () => { if (!booted) { booted = true; boot(); } };
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', once); else once();
 })();
