@@ -17,6 +17,8 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20))  # diaspora|vendor|inspector|admin
     country: Mapped[str | None] = mapped_column(String(2), nullable=True)
     kyc_status: Mapped[str] = mapped_column(String(20), default="unverified")  # unverified|verified
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -72,6 +74,7 @@ class Milestone(Base):
     verified_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     approved_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     attempt: Mapped[int] = mapped_column(Integer, default=0)
+    pay_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)  # per-payment account ref, e.g. a student admission number
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -120,6 +123,8 @@ class Funding(Base):
     receipt: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)  # M-Pesa receipt / bank ref
     payer_phone: Mapped[str | None] = mapped_column(String(70), nullable=True)
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    proof_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)   # sender-supplied bank reference
+    proof_url: Mapped[str | None] = mapped_column(String(300), nullable=True)   # link to the transfer slip
     source_ccy: Mapped[str] = mapped_column(String(3))
     source_minor: Mapped[int] = mapped_column(BigInteger)
     gross_kes: Mapped[int] = mapped_column(BigInteger)

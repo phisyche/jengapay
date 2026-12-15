@@ -129,7 +129,7 @@ class DarajaPayout:
         if vendor.payout_type in ("paybill", "till"):
             body = {**common, "CommandID": "BusinessPayBill" if vendor.payout_type == "paybill" else "BusinessBuyGoods",
                     "SenderIdentifierType": "4", "RecieverIdentifierType": "4",  # Safaricom's own spelling
-                    "PartyB": vendor.payout_account, "AccountReference": vendor.payout_reference or f"M{payout.milestone_id}",
+                    "PartyB": vendor.payout_account, "AccountReference": getattr(payout, "account_ref", None) or vendor.payout_reference or f"M{payout.milestone_id}",
                     "Requester": ""}
             path = "/mpesa/b2b/v1/paymentrequest"
         elif vendor.payout_type == "phone":

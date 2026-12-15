@@ -44,6 +44,8 @@ app = FastAPI(title="JengaPay API", version="0.2.0", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"], allow_headers=["*"])
 app.include_router(extra_router)
 app.include_router(mpesa_router)
+from .crud import r as crud_router
+app.include_router(crud_router)
 from . import ops
 ops.setup(app)
 
@@ -75,7 +77,7 @@ class QuoteIn(BaseModel):
 
 class ProjectIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
-    kind: str = Field(pattern="^(house_build|business_startup|farming|service|land|school_fees|medical|other)$")
+    kind: str = Field(pattern="^(house_build|business_startup|farming|service|land|school_fees|medical|voucher|goods|other)$")
     description: str | None = None
     county: str | None = None
     budget_kes: float = Field(gt=0)
@@ -103,7 +105,7 @@ class MilestoneIn(BaseModel):
 class EvidenceIn(BaseModel):
     url: str = Field(min_length=8, max_length=500)
     note: str | None = None
-    kind: str = Field(default="photo", pattern="^(photo|receipt|delivery_note)$")
+    kind: str = Field(default="photo", pattern="^(photo|receipt|delivery_note|voucher)$")
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
 
@@ -134,7 +136,7 @@ def minor(x: float) -> int:
 
 
 def user_out(u: User):
-    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "kyc_status": u.kyc_status}
+    return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "kyc_status": u.kyc_status, "phone": u.phone, "country": u.country}
 
 
 def ms_out(db, m: Milestone):
@@ -177,7 +179,7 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
 @app.post("/auth/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
     u = db.scalar(select(User).where(User.email == body.email.lower()))
-    if not u or not verify_password(body.password, u.password_hash):
+    if not u or u.disabled or not verify_password(body.password, u.password_hash):
         raise HTTPException(401, "Invalid credentials")
     return {"user": user_out(u), "token": make_token(u)}
 

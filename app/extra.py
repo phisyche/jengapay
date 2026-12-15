@@ -182,14 +182,14 @@ def admin_users(role: str | None = None, admin: User = Depends(require_admin), d
     q = select(User).order_by(User.id)
     if role:
         q = q.where(User.role == role)
-    return [{"id": u.id, "name": u.name, "email": u.email, "role": u.role, "country": u.country, "kyc_status": u.kyc_status,
+    return [{"id": u.id, "name": u.name, "email": u.email, "role": u.role, "country": u.country, "kyc_status": u.kyc_status, "phone": u.phone, "disabled": u.disabled,
              "joined": u.created_at.isoformat() + "Z"} for u in db.scalars(q)]
 
 
 @r.get("/admin/vendors")
 def admin_vendors(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return [{"id": v.id, "name": v.name, "category": v.category, "county": v.county, "payout_type": v.payout_type,
-             "payout_account": v.payout_account, "kra_pin": v.kra_pin, "status": v.status} for v in db.scalars(select(Vendor).order_by(Vendor.status.desc(), Vendor.id))]
+             "payout_account": v.payout_account, "payout_reference": v.payout_reference, "kra_pin": v.kra_pin, "status": v.status} for v in db.scalars(select(Vendor).order_by(Vendor.status.desc(), Vendor.id))]
 
 
 @r.post("/admin/vendors/{vendor_id}/suspend")

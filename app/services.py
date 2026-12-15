@@ -234,7 +234,7 @@ def add_evidence(db: Session, user: User, m: Milestone, url: str, note, lat, lon
 
 
 def receipt_count(db: Session, milestone_id: int) -> int:
-    return db.scalar(select(func.count()).select_from(Evidence).where(Evidence.milestone_id == milestone_id, Evidence.kind.in_(("receipt", "delivery_note")))) or 0
+    return db.scalar(select(func.count()).select_from(Evidence).where(Evidence.milestone_id == milestone_id, Evidence.kind.in_(("receipt", "delivery_note", "voucher")))) or 0
 
 
 def evidence_count(db: Session, milestone_id: int) -> int:
@@ -304,6 +304,7 @@ def dispatch_payout(db: Session, payout_id: int):
     if po.status != "pending" or po.provider_ref:
         return po
     vendor = db.get(Vendor, po.vendor_id)
+    po.account_ref = db.get(Milestone, po.milestone_id).pay_ref  # transient: read by the provider adapter
     try:
         po.provider_ref = payout_provider().send(po, vendor)
     except ProviderError as e:

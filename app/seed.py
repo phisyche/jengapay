@@ -13,6 +13,7 @@ D = "@demo.jengapay"
 def seed_demo(db: Session):
     if db.scalar(select(User).where(User.email == "wanjiru" + D)):
         seed_farm(db)
+        seed_shop(db)
         return
     pw = hash_password(settings.demo_password)
 
@@ -99,6 +100,7 @@ def seed_demo(db: Session):
     milestone(brian, shop, "Shop fit-out and shelving", fittings, 300_000, 0)
     db.commit()
     seed_farm(db)
+    seed_shop(db)
 
 
 def seed_farm(db: Session):
@@ -163,4 +165,41 @@ def seed_farm(db: Session):
     ms("Seeds, seedlings and fertiliser", agrovet, 280_000, [("receipt", "Till receipt: 400 Hass seedlings, 20 bags DAP."), ("photo", "Seedlings delivered at the farm gate.")])  # ready to approve
     ms("Drip irrigation kit and install", drip, 350_000)
     ms("Planting, weeding and spraying labour", hands, 90_000)
+    db.commit()
+
+
+def seed_shop(db: Session):
+    """Merchants for vouchers, wholesale goods and school fees, plus two sample orders.
+    Brand and school names are DEMO placeholders: real vouchers need an agreement with each merchant."""
+    from .crud import OrderIn, create_order
+    if db.scalar(select(User).where(User.email == "naivas" + D)):
+        return
+    pw = hash_password(settings.demo_password)
+
+    def merchant(handle, name, cat, ptype, acct, county, kra, ref=None):
+        u = User(email=handle + D, name=name, role="vendor", country="KE", kyc_status="verified", password_hash=pw)
+        db.add(u)
+        db.flush()
+        v = Vendor(name=name, category=cat, payout_type=ptype, payout_account=acct, payout_reference=ref, kra_pin=kra, county=county, user_id=u.id, status="verified")
+        db.add(v)
+        db.flush()
+        return u, v
+
+    _, naivas = merchant("naivas", "Naivas (demo)", "Supermarket", "till", "5200100", "Nairobi", "P051000001A")
+    merchant("kaniniharaka", "Kanini Haraka (demo)", "Supermarket", "paybill", "888800", "Machakos", "P051000002B", "VOUCHER")
+    merchant("eastleigh", "Eastleigh Wholesale Mart (demo)", "Wholesale", "till", "5200200", "Nairobi", "P051000003C")
+    merchant("kariokor", "Kariokor Bulk Traders (demo)", "Wholesale", "paybill", "888900", "Nairobi", "P051000004D", "BULK")
+    merchant("nakurucereals", "Nakuru Cereals Wholesalers (demo)", "Wholesale", "till", "5200300", "Nakuru", "P051000005E")
+    _, school = merchant("thikaacademy", "Thika Hills Academy (demo)", "School", "paybill", "400400", "Kiambu", "P051000006F")
+    merchant("mkjunior", "Mount Kenya Junior School (demo)", "School", "paybill", "400500", "Nyeri", "P051000007G")
+    db.commit()
+    wanjiru = db.scalar(select(User).where(User.email == "wanjiru" + D))
+    o = create_order(OrderIn(type="voucher", vendor_id=naivas.id, amount_kes=10_000, recipient_name="Grace Kamau", recipient_phone="0712345678",
+                             note="Groceries for the month"), wanjiru, db)
+    p = db.get(Project, o["project_id"])
+    q = svc.make_quote(db, wanjiru, "KES", 10_200 * 100, "mpesa_paybill")
+    f = svc.start_funding(db, wanjiru, p, q.id, "seed-voucher", "mpesa_paybill")
+    svc.confirm_funding(db, f.provider_ref, True, f.source_minor, "KES", receipt="SEEDVOUCH1")
+    create_order(OrderIn(type="school_fees", vendor_id=school.id, amount_kes=45_000, recipient_name="Amani Njoroge", student_name="Amani Njoroge",
+                         admission_no="ADM-4411", term="Term 1 2027"), wanjiru, db)
     db.commit()
