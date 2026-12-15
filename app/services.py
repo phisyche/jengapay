@@ -216,7 +216,7 @@ def create_milestone(db: Session, user: User, p: Project, title: str, vendor_id:
     return m
 
 
-def add_evidence(db: Session, user: User, m: Milestone, url: str, note, lat, lon) -> Evidence:
+def add_evidence(db: Session, user: User, m: Milestone, url: str, note, lat, lon, kind: str = "photo") -> Evidence:
     role = member_role(db, user, m.project_id)
     vendor = db.get(Vendor, m.vendor_id)
     is_vendor_user = vendor.user_id == user.id
@@ -224,13 +224,17 @@ def add_evidence(db: Session, user: User, m: Milestone, url: str, note, lat, lon
         raise Err(403, "Not allowed to add evidence")
     if m.status not in ("PLANNED", "SUBMITTED", "VERIFIED"):
         raise Err(409, f"Milestone is {m.status}")
-    e = Evidence(milestone_id=m.id, submitted_by=user.id, url=url, note=note, lat=lat, lon=lon)
+    e = Evidence(milestone_id=m.id, submitted_by=user.id, url=url, note=note, lat=lat, lon=lon, kind=kind)
     db.add(e)
     if m.status == "PLANNED":
         m.status = "SUBMITTED"
-    audit(db, m.project_id, user.id, "evidence_added", milestone_id=m.id, url=url)
+    audit(db, m.project_id, user.id, "evidence_added", milestone_id=m.id, url=url, kind=kind)
     notify(db, members(db, m.project_id, ("owner", "inspector")) - {user.id}, "evidence", "New evidence submitted", m.title, m.project_id)
     return e
+
+
+def receipt_count(db: Session, milestone_id: int) -> int:
+    return db.scalar(select(func.count()).select_from(Evidence).where(Evidence.milestone_id == milestone_id, Evidence.kind.in_(("receipt", "delivery_note")))) or 0
 
 
 def evidence_count(db: Session, milestone_id: int) -> int:
@@ -262,6 +266,12 @@ def approve_milestone(db: Session, user: User, p: Project, m: Milestone) -> Payo
         raise Err(409, f"Milestone is {m.status}; needs {'/'.join(ok_states)}")
     if evidence_count(db, m.id) < 1:
         raise Err(409, "Evidence required before release")
+    if p.require_receipt and receipt_count(db, m.id) < 1:
+        raise Err(409, "This project needs a receipt or delivery note before release")
+    if p.staged:
+        prev = db.scalar(select(Milestone).where(Milestone.project_id == p.id, Milestone.id < m.id, Milestone.status != "PAID").order_by(Milestone.id))
+        if prev:
+            raise Err(409, f"Release in order: '{prev.title}' must be paid first")
     return _open_payout(db, user, p, m)
 
 

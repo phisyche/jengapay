@@ -174,3 +174,49 @@ def test_daraja_stk_request_shape(monkeypatch):
     assert b["Amount"] == 1500 and b["PartyA"] == b["PhoneNumber"] == "254712345678" and b["AccountReference"] == "JP42"
     assert base64.b64decode(b["Password"]).decode() == f"174379PASSKEY{b['Timestamp']}" and len(b["Timestamp"]) == 14
     assert b["CallBackURL"].endswith(f"/webhooks/pay/{TOK}/stk") and "mpesa" not in b["CallBackURL"].lower().replace("mpesa_", "")
+
+
+def test_farming_staged_release_and_receipt_rule(c, admin):
+    t, _ = c.register(uid())
+    p = c.req("POST", "/projects", t, json={"name": "Maize plot", "kind": "farming", "budget_kes": 300_000, "require_receipt": True, "staged": True}).json()
+    pid = p["id"]
+    assert c.req("GET", f"/projects/{pid}", t).json()["staged"] is True
+    q = c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 140_000, "method": "mpesa_paybill"}).json()
+    f = c.req("POST", f"/projects/{pid}/fund", t, json={"quote_id": q["quote_id"], "method": "mpesa_paybill"}, headers={"Idempotency-Key": uuid.uuid4().hex}).json()
+    c2b(c, "FARMRCPT01", 140_000, f["provider_ref"])
+    vt, vid = make_vendor(c, admin, "till")
+    m1 = c.req("POST", f"/projects/{pid}/milestones", t, json={"title": "Seeds and inputs", "vendor_id": vid, "amount_kes": 40_000}).json()
+    m2 = c.req("POST", f"/projects/{pid}/milestones", t, json={"title": "Irrigation kit", "vendor_id": vid, "amount_kes": 50_000}).json()
+    ev = lambda m, kind: c.req("POST", f"/milestones/{m['id']}/evidence", vt, json={"url": "https://photos.example.com/x.jpg", "note": "n", "kind": kind})
+    assert ev(m1, "bogus").status_code == 422
+    assert ev(m2, "receipt").status_code == 201
+    # tranche 2 cannot jump the queue, even with a receipt
+    r = c.req("POST", f"/milestones/{m2['id']}/approve", t)
+    assert r.status_code == 409 and "Seeds and inputs" in r.json()["detail"]
+    # tranche 1: a photo alone is not enough, a delivery note unlocks it
+    assert ev(m1, "photo").status_code == 201
+    assert "receipt or delivery note" in c.req("POST", f"/milestones/{m1['id']}/approve", t).json()["detail"]
+    assert ev(m1, "delivery_note").status_code == 201
+    assert c.req("GET", f"/projects/{pid}", t).json()["milestones"][0]["receipts"] == 1
+    assert c.req("POST", f"/milestones/{m1['id']}/approve", t).status_code == 200
+    ref = c.req("GET", f"/milestones/{m1['id']}", t).json()["payout"]["provider_ref"]
+    c.webhook("/webhooks/payout", {"provider_ref": ref, "status": "succeeded"})
+    assert c.req("POST", f"/milestones/{m2['id']}/approve", t).status_code == 200   # now in order
+    assert c.req("GET", "/admin/reconcile", admin).json()["ok"] is True
+
+
+def test_seed_farm_and_ensure_columns_on_old_database(c):
+    from app.db import SessionLocal, engine, ensure_columns
+    from app.seed import seed_demo
+    from sqlalchemy import inspect, text
+    with engine.begin() as cx:
+        cx.execute(text("ALTER TABLE projects DROP COLUMN staged"))
+    ensure_columns()
+    assert "staged" in {x["name"] for x in inspect(engine).get_columns("projects")}
+    with SessionLocal() as db:
+        seed_demo(db)
+        seed_demo(db)   # idempotent
+        from sqlalchemy import select
+        from app.models import Project
+        farm = db.scalar(select(Project).where(Project.name == "Nyeri avocado farm"))
+        assert farm and farm.staged and farm.require_receipt

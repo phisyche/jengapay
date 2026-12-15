@@ -14,7 +14,7 @@ from .extra import r as extra_router
 from .mpesa import r as mpesa_router
 from .realtime import hub
 from .config import mid_rates, settings
-from .db import Base, SessionLocal, engine, get_db
+from .db import Base, SessionLocal, engine, ensure_columns, get_db
 from .models import AuditEvent, Evidence, Funding, Milestone, Payout, Project, ProjectMember, User, Vendor
 from .security import current_user, hash_password, make_token, require_admin, sign_webhook, verify_password, verify_webhook
 
@@ -27,6 +27,7 @@ async def lifespan(app: FastAPI):
         raise RuntimeError("Refusing to start in prod with default secrets")
     hub.attach(asyncio.get_running_loop())
     Base.metadata.create_all(engine)  # use Alembic migrations before real launch
+    ensure_columns()
     with SessionLocal() as db:
         if not db.scalar(select(User).where(User.email == settings.admin_email)):
             db.add(User(email=settings.admin_email, name="Admin", role="admin", kyc_status="verified",
@@ -74,11 +75,13 @@ class QuoteIn(BaseModel):
 
 class ProjectIn(BaseModel):
     name: str = Field(min_length=2, max_length=160)
-    kind: str = Field(pattern="^(house_build|business_startup|land|school_fees|medical|other)$")
+    kind: str = Field(pattern="^(house_build|business_startup|farming|service|land|school_fees|medical|other)$")
     description: str | None = None
     county: str | None = None
     budget_kes: float = Field(gt=0)
     require_inspector: bool = False
+    require_receipt: bool = False
+    staged: bool = False
 
 
 class VendorIn(BaseModel):
@@ -100,6 +103,7 @@ class MilestoneIn(BaseModel):
 class EvidenceIn(BaseModel):
     url: str = Field(min_length=8, max_length=500)
     note: str | None = None
+    kind: str = Field(default="photo", pattern="^(photo|receipt|delivery_note)$")
     lat: float | None = Field(default=None, ge=-90, le=90)
     lon: float | None = Field(default=None, ge=-180, le=180)
 
@@ -136,7 +140,7 @@ def user_out(u: User):
 def ms_out(db, m: Milestone):
     v = db.get(Vendor, m.vendor_id)
     return {"id": m.id, "title": m.title, "vendor_id": m.vendor_id, "vendor": v.name if v else None, "vendor_category": v.category if v else None,
-            "amount_kes": m.amount_minor / 100, "status": m.status, "evidence_count": svc.evidence_count(db, m.id), "attempt": m.attempt}
+            "amount_kes": m.amount_minor / 100, "status": m.status, "evidence_count": svc.evidence_count(db, m.id), "attempt": m.attempt, "receipts": svc.receipt_count(db, m.id)}
 
 
 def quote_out(q):
@@ -248,7 +252,8 @@ def create_project(body: ProjectIn, user: User = Depends(current_user), db: Sess
     if user.role not in ("diaspora", "admin"):
         raise HTTPException(403, "Only senders can create projects")
     p = Project(owner_id=user.id, name=body.name, kind=body.kind, description=body.description, county=body.county,
-                budget_minor=minor(body.budget_kes), require_inspector=body.require_inspector)
+                budget_minor=minor(body.budget_kes), require_inspector=body.require_inspector,
+                require_receipt=body.require_receipt, staged=body.staged)
     db.add(p)
     db.flush()
     db.add(ProjectMember(project_id=p.id, user_id=user.id, role="owner"))
@@ -267,7 +272,7 @@ def list_projects(user: User = Depends(current_user), db: Session = Depends(get_
 def get_project(pid: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = svc.get_project(db, user, pid)
     ms = db.scalars(select(Milestone).where(Milestone.project_id == pid).order_by(Milestone.id)).all()
-    return {"id": p.id, "name": p.name, "kind": p.kind, "county": p.county, "require_inspector": p.require_inspector,
+    return {"id": p.id, "name": p.name, "kind": p.kind, "county": p.county, "require_inspector": p.require_inspector, "require_receipt": p.require_receipt, "staged": p.staged,
             "description": p.description, "owner": db.get(User, p.owner_id).name, "summary": svc.summary(db, p), "milestones": [ms_out(db, m) for m in ms], "my_role": svc.member_role(db, user, pid)}
 
 
@@ -331,7 +336,7 @@ def add_evidence(mid: int, body: EvidenceIn, user: User = Depends(current_user),
     m = db.get(Milestone, mid)
     if not m:
         raise HTTPException(404, "Milestone not found")
-    e = svc.add_evidence(db, user, m, body.url, body.note, body.lat, body.lon)
+    e = svc.add_evidence(db, user, m, body.url, body.note, body.lat, body.lon, body.kind)
     db.commit()
     return {"id": e.id, "milestone_status": m.status}
 

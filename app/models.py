@@ -45,6 +45,8 @@ class Project(Base):
     county: Mapped[str | None] = mapped_column(String(60), nullable=True)
     budget_minor: Mapped[int] = mapped_column(BigInteger)  # KES cents
     require_inspector: Mapped[bool] = mapped_column(Boolean, default=False)
+    require_receipt: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # receipt or delivery note needed before release
+    staged: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # tranches must be released in order
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
@@ -79,6 +81,7 @@ class Evidence(Base):
     milestone_id: Mapped[int] = mapped_column(ForeignKey("milestones.id"), index=True)
     submitted_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
     url: Mapped[str] = mapped_column(String(500))
+    kind: Mapped[str] = mapped_column(String(14), default="photo", server_default="photo")  # photo|receipt|delivery_note
     note: Mapped[str | None] = mapped_column(Text, nullable=True)
     lat: Mapped[float | None] = mapped_column(Float, nullable=True)
     lon: Mapped[float | None] = mapped_column(Float, nullable=True)

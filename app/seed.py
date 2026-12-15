@@ -12,6 +12,7 @@ D = "@demo.jengapay"
 
 def seed_demo(db: Session):
     if db.scalar(select(User).where(User.email == "wanjiru" + D)):
+        seed_farm(db)
         return
     pw = hash_password(settings.demo_password)
 
@@ -96,3 +97,70 @@ def seed_demo(db: Session):
     db.commit()
     fund(brian, shop, "QAR", 2500, 1, confirm=False)
     milestone(brian, shop, "Shop fit-out and shelving", fittings, 300_000, 0)
+    db.commit()
+    seed_farm(db)
+
+
+def seed_farm(db: Session):
+    """Farming/service workflow demo: staged tranches, pay agro-vets by Till/Paybill, receipts before release.
+    Idempotent and safe to run on a database that already holds the older demo data."""
+    if db.scalar(select(User).where(User.email == "agrovet" + D)):
+        return
+    pw = hash_password(settings.demo_password)
+    by = lambda h: db.scalar(select(User).where(User.email == h + D))
+
+    def user(handle, name, role, country, kyc="verified"):
+        u = by(handle)
+        if not u:
+            u = User(email=handle + D, name=name, role=role, country=country, kyc_status=kyc, password_hash=pw)
+            db.add(u)
+            db.flush()
+        return u
+
+    user("admin", "Admin (demo)", "admin", "KE")
+    wanjiru, grace = by("wanjiru"), by("grace")
+
+    def vendor(handle, name, cat, ptype, acct, county, kra, ref=None):
+        u = user(handle, name, "vendor", "KE")
+        v = Vendor(name=name, category=cat, payout_type=ptype, payout_account=acct, payout_reference=ref, kra_pin=kra, county=county, user_id=u.id, status="verified")
+        db.add(v)
+        db.flush()
+        return u, v
+
+    _, agrovet = vendor("agrovet", "Nyeri Agrovet & Seeds", "Agro-inputs", "till", "5123456", "Nyeri", "A002223334H")
+    _, drip = vendor("irrigation", "DripTech Kenya", "Irrigation", "paybill", "700700", "Nakuru", "A003334445J", "FARM-IRR")
+    hands_u, hands = vendor("farmhands", "Mathenge Farm Services", "Farm labour", "phone", "254711000002", "Nyeri", "A005556667K")
+    db.commit()
+
+    farm = Project(owner_id=wanjiru.id, name="Nyeri avocado farm", kind="farming", county="Nyeri", budget_minor=84_000_000,
+                   require_receipt=True, staged=True,
+                   description="Two acres of Hass avocado: land prep, seedlings and fertiliser, drip irrigation, then labour. Paid in tranches.")
+    db.add(farm)
+    db.flush()
+    db.add_all([ProjectMember(project_id=farm.id, user_id=wanjiru.id, role="owner"), ProjectMember(project_id=farm.id, user_id=grace.id, role="viewer")])
+    db.commit()
+    q = svc.make_quote(db, wanjiru, "KES", 700_000 * 100, "mpesa_paybill")
+    f = svc.start_funding(db, wanjiru, farm, q.id, "seed-farm-kes", "mpesa_paybill")
+    svc.confirm_funding(db, f.provider_ref, True, f.source_minor, "KES", receipt="SEEDFARM01")
+    db.commit()
+    f.created_at = utcnow() - timedelta(days=9)
+    db.commit()
+
+    def ms(title, v, kes, evidence=()):
+        m = svc.create_milestone(db, wanjiru, farm, title, v.id, round(kes * 100))
+        db.commit()
+        for kind, note in evidence:
+            svc.add_evidence(db, db.get(User, v.user_id), m, f"https://photos.example.com/jengapay-demo/farm-{m.id}-{kind}.jpg", note, -0.4167, 36.9500, kind)
+            db.commit()
+        return m
+
+    m1 = ms("Land preparation and ploughing", hands, 120_000, [("photo", "Two acres ploughed and harrowed."), ("delivery_note", "Signed by the farm manager, 2 tractor days.")])
+    po = svc.approve_milestone(db, wanjiru, farm, m1)
+    db.commit()
+    po.provider_ref = f"mockpay_seedfarm{po.id:04d}"
+    svc.settle_payout(db, po, True, po.provider_ref, None)
+    db.commit()
+    ms("Seeds, seedlings and fertiliser", agrovet, 280_000, [("receipt", "Till receipt: 400 Hass seedlings, 20 bags DAP."), ("photo", "Seedlings delivered at the farm gate.")])  # ready to approve
+    ms("Drip irrigation kit and install", drip, 350_000)
+    ms("Planting, weeding and spraying labour", hands, 90_000)
+    db.commit()

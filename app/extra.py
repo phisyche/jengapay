@@ -102,7 +102,7 @@ def milestone_detail(mid: int, user: User = Depends(current_user), db: Session =
     ev = db.scalars(select(Evidence).where(Evidence.milestone_id == mid).order_by(Evidence.id))
     po = db.scalars(select(Payout).where(Payout.milestone_id == mid).order_by(Payout.id.desc())).first()
     return {**_ms_row(db, m), "verified": m.verified_by is not None, "payout": po and {"status": po.status, "provider_ref": po.provider_ref, "failure_reason": po.failure_reason},
-            "evidence": [{"id": e.id, "url": e.url, "note": e.note, "lat": e.lat, "lon": e.lon, "at": e.created_at.isoformat() + "Z",
+            "evidence": [{"id": e.id, "url": e.url, "kind": e.kind, "note": e.note, "lat": e.lat, "lon": e.lon, "at": e.created_at.isoformat() + "Z",
                           "by": db.get(User, e.submitted_by).name} for e in ev]}
 
 
