@@ -292,6 +292,8 @@ window.JP_EXTRA = function (U) {
     mpsim: () => formModal('mpsim', 'Simulate a paybill payment', 'Calls Daraja\'s sandbox "simulate" API: a customer pays the paybill, then validation and confirmation reach our webhooks.', [{ k: 'acct', label: 'Account number (the JP… reference shown to the sender)', req: 1 }, { k: 'amt', label: 'Amount (KES, whole shillings)', type: 'number', min: 1, step: '1', req: 1 }, { k: 'ph', label: 'Customer phone', value: '254708374149', req: 1 }], 'Send payment',
       async v => { const r = await call('POST', '/admin/mpesa/simulate-c2b', { account: v.acct, amount: +v.amt, phone: v.ph }); closeModal(); toast(r.receipt ? 'Payment received: ' + r.receipt : 'Daraja said', r.validation === 'rejected' ? 'Rejected: no pending payment has that account number' : (r.ResponseDescription || r.errorMessage || '')); refresh(true); }),
   });
+  /* plugins: other files add screens with `(window.JP_PLUGINS = window.JP_PLUGINS || []).push(api => {...})`; loaded before app.js */
+  (window.JP_PLUGINS || []).forEach(fn => { try { fn({ ...U, call, formModal, ok, nz, forms, A: A_extra, chartCard, vendorProfile, userProfile, openSearch }); } catch (e) { console.error('plugin failed', e); } });
   Object.assign(A, A_extra);
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el) return; if (el.tagName === 'A') e.preventDefault(); if (A[el.dataset.act]) A[el.dataset.act](el); });
 };
