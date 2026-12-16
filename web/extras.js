@@ -222,6 +222,76 @@ window.JP_EXTRA = function (U) {
     delev: async el => { if (await ask('Remove this evidence?', 'It cannot be removed once the milestone is approved.', 'Remove', true)) { try { await call('DELETE', `/evidence/${el.dataset.id}`); closeModal(); toast('Evidence removed'); refresh(true); } catch (e) { toast('Cannot remove', e.message, true); } } },
   });
   X.ev = (e, m) => (['PLANNED', 'SUBMITTED', 'VERIFIED'].includes(m.status) && e.id ? ` <button class="btn sm" data-act="editev" data-id="${e.id}" data-kind="${esc(e.kind || 'photo')}" data-note="${esc(e.note || '')}">Edit</button> <button class="btn sm danger" data-act="delev" data-id="${e.id}">Remove</button>` : '');
+
+  /* ---- global search (press / or Ctrl+K) ---- */
+  const GROUP = { project: 'Projects', milestone: 'Milestones', vendor: 'Vendors', person: 'People', payment: 'Payments', evidence: 'Evidence', stray: 'Unmatched payments' };
+  const hl = (text, q) => { const t = esc(text || ''); const ws = q.toLowerCase().split(/[\s,]+/).filter(w => w.length > 1).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')); return ws.length ? t.replace(new RegExp('(' + ws.join('|') + ')', 'ig'), '<mark>$1</mark>') : t; };
+  let gsTimer = 0, gsSeq = 0;
+  function openSearch() {
+    if ($('#gs')) return;
+    const d = document.createElement('div'); d.className = 'gs'; d.id = 'gs'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Search');
+    d.innerHTML = '<div class="gs-box"><input id="gs-q" type="search" placeholder="Search projects, vendors, payments, people, references…" autocomplete="off" maxlength="80" aria-label="Search"><div class="gs-list" id="gs-list" role="listbox"><div class="gs-group">Try a project name, a vendor, “Nyeri”, an M-Pesa receipt, JP12 or an amount like 50,000</div></div><div class="gs-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div></div>';
+    document.body.appendChild(d); const inp = $('#gs-q'); inp.focus();
+    d.addEventListener('mousedown', e => { if (e.target === d) closeSearch(); });
+    inp.addEventListener('input', () => { clearTimeout(gsTimer); gsTimer = setTimeout(() => runSearch(inp.value.trim()), 180); });
+    inp.addEventListener('keydown', e => {
+      const items = [...d.querySelectorAll('.gs-item')]; let i = items.findIndex(x => x.getAttribute('aria-selected') === 'true');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!items.length) return; items[i]?.setAttribute('aria-selected', 'false'); i = (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length; items[i].setAttribute('aria-selected', 'true'); items[i].scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter') { e.preventDefault(); (items[i] || items[0])?.click(); }
+    });
+  }
+  function closeSearch() { const d = $('#gs'); if (d) d.remove(); }
+  async function runSearch(q) {
+    const list = $('#gs-list'); if (!list) return;
+    if (!q) { list.innerHTML = ''; return; }
+    const seq = ++gsSeq;
+    try {
+      const r = await call('GET', '/search?q=' + encodeURIComponent(q));
+      if (seq !== gsSeq || !$('#gs-list')) return;
+      if (!r.results.length) { list.innerHTML = `<div class="gs-group">No results for “${esc(q)}”</div>`; return; }
+      let last = '', n = 0;
+      list.innerHTML = r.results.map(x => { const g = x.type !== last ? `<div class="gs-group">${GROUP[x.type] || x.type}</div>` : ''; last = x.type;
+        return g + `<button class="gs-item" role="option" aria-selected="${n++ === 0}" data-act="gsgo" data-type="${esc(x.type)}" data-id="${esc(x.id)}" data-pid="${esc(x.project_id ?? '')}"><span><div class="t">${hl(x.title, q)}</div><div class="s">${hl(x.sub, q)}</div></span></button>`; }).join('');
+    } catch (e) { if (seq === gsSeq && $('#gs-list')) $('#gs-list').innerHTML = `<div class="gs-group">${esc(e.message || 'Search failed')}</div>`; }
+  }
+  document.addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+    if (!st.user) return;
+    if ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); }
+    else if (e.key === 'Escape' && $('#gs')) closeSearch();
+  });
+  Object.assign(A_extra, {
+    gsearch: () => openSearch(),
+    gsgo: el => {
+      const { type, id, pid } = el.dataset; closeSearch();
+      if (type === 'vendor') return A_extra.vprofile({ dataset: { id } });
+      if (type === 'person') return A_extra.uprofile({ dataset: { id } });
+      if (type === 'stray') return goTop('a-mpesa');
+      if (pid) return go('project', pid);
+    },
+  });
+
+  /* ---- admin: all M-Pesa transactions ---- */
+  const TYPE = { stk: ['STK push', 'info'], paybill: ['Paybill', 'info'], stray: ['Unmatched', 'warn'], payout: ['Payout', 'brand'] };
+  let mpf = { kind: '', q: '' };
+  NAV.admin.splice(NAV.admin.length - 3, 0, ['a-mpesa', 'M-Pesa']);
+  PAGES['a-mpesa'] = async () => {
+    const d = await call('GET', `/admin/mpesa/transactions?kind=${encodeURIComponent(mpf.kind)}&q=${encodeURIComponent(mpf.q)}`), t = d.totals;
+    const chips = [['', 'All'], ['stk', 'STK push'], ['paybill', 'Paybill'], ['stray', 'Unmatched'], ['payout', 'Payouts']].map(([k, l]) => `<button class="btn sm ${mpf.kind === k ? 'primary' : ''}" data-act="mpkind" data-k="${k}">${l}</button>`).join(' ');
+    return `<div class="page-head"><div><h1>M-Pesa transactions</h1><p>Collections, stray payments and payouts in one list. Mode: <b>${esc(t.provider)}</b>${t.simulator ? ' · Daraja simulator on' : ''}.</p></div><div class="row"><button class="btn" data-act="mpc2b">Register C2B URLs</button><button class="btn primary" data-act="mpsim">Simulate paybill payment</button></div></div>
+    <div class="grid g3" style="margin-bottom:16px"><div class="card flat"><div class="muted small">Collected</div><b class="num">${kes(t.collected_kes)}</b></div><div class="card flat"><div class="muted small">Paid out to vendors</div><b class="num">${kes(t.paid_out_kes)}</b></div><div class="card flat"><div class="muted small">Waiting</div><b class="num">${t.pending}</b></div></div>
+    <div class="row" style="margin-bottom:12px">${chips}<input id="mp-q" type="search" placeholder="Receipt, phone, reference…" value="${esc(mpf.q)}" style="max-width:260px" aria-label="Filter transactions"></div>` +
+      table(['When', 'Type', 'Reference', 'Receipt', 'Phone / vendor', '>Amount', 'Status', ''], d.rows.map(x => [ago(x.at), `<span class="chip ${TYPE[x.type][1]}">${TYPE[x.type][0]}</span>`, `<span class="small">${esc(x.ref || '-')}</span>`, esc(x.receipt || '-'), esc(x.vendor || x.phone || '-'), kes(x.amount_kes),
+        `<span class="chip ${['succeeded', 'allocated'].includes(x.status) ? 'ok' : ['failed', 'refunded'].includes(x.status) ? 'bad' : 'warn'}" title="${esc(x.note || '')}">${esc(x.status)}</span>`, x.can_recheck ? `<button class="btn sm" data-act="mprecheck" data-id="${x.id}">Check status</button>` : (x.project_id ? `<button class="btn sm" data-act="openproj" data-id="${x.project_id}">Project</button>` : '')]), 'No M-Pesa transactions yet');
+  };
+  document.addEventListener('input', e => { if (e.target.id === 'mp-q') { clearTimeout(gsTimer); gsTimer = setTimeout(() => { mpf.q = e.target.value.trim(); refresh(true); setTimeout(() => { const i = $('#mp-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 250); }, 350); } });
+  Object.assign(A_extra, {
+    mpkind: el => { mpf.kind = el.dataset.k; refresh(true); },
+    mprecheck: async el => { try { const r = await call('POST', `/admin/fundings/${el.dataset.id}/recheck`); toast('Checked with M-Pesa', `Status: ${r.status} (code ${r.provider_code})`); refresh(true); } catch (e) { toast('Could not check', e.message, true); } },
+    mpc2b: async () => { try { const r = await call('POST', '/admin/mpesa/register-c2b'); toast('C2B URLs registered', r.ResponseDescription || 'Done'); } catch (e) { toast('Could not register', e.message, true); } },
+    mpsim: () => formModal('mpsim', 'Simulate a paybill payment', 'Calls Daraja\'s sandbox "simulate" API: a customer pays the paybill, then validation and confirmation reach our webhooks.', [{ k: 'acct', label: 'Account number (the JP… reference shown to the sender)', req: 1 }, { k: 'amt', label: 'Amount (KES, whole shillings)', type: 'number', min: 1, step: '1', req: 1 }, { k: 'ph', label: 'Customer phone', value: '254708374149', req: 1 }], 'Send payment',
+      async v => { const r = await call('POST', '/admin/mpesa/simulate-c2b', { account: v.acct, amount: +v.amt, phone: v.ph }); closeModal(); toast(r.receipt ? 'Payment received: ' + r.receipt : 'Daraja said', r.validation === 'rejected' ? 'Rejected: no pending payment has that account number' : (r.ResponseDescription || r.errorMessage || '')); refresh(true); }),
+  });
   Object.assign(A, A_extra);
   document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el) return; if (el.tagName === 'A') e.preventDefault(); if (A[el.dataset.act]) A[el.dataset.act](el); });
 };

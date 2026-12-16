@@ -6,6 +6,8 @@ before any money is credited.  Safaricom retries until it gets HTTP 200, so ever
 and always answers ACK once the request is authentic.
 Note: Safaricom rejects registered URLs that contain words like "mpesa" or "query", so these paths avoid them.
 """
+import asyncio
+import httpx
 import secrets
 from decimal import Decimal, InvalidOperation
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -14,7 +16,7 @@ from sqlalchemy.orm import Session
 from . import services as svc
 from .config import settings
 from .db import get_db
-from .models import Funding, Payout, Project, UnmatchedPayment, User
+from .models import Funding, Payout, Project, UnmatchedPayment, User, Vendor
 from .providers import collections
 from .security import require_admin
 
@@ -67,7 +69,7 @@ async def stk_callback(token: str, request: Request, db: Session = Depends(get_d
         db.commit()
         return ACK
     try:  # never trust an unsigned callback on its own: confirm with Safaricom
-        verified = str(collections().stk_query(cid).get("ResultCode")) == "0"
+        verified = str((await asyncio.to_thread(collections().stk_query, cid)).get("ResultCode")) == "0"  # off the event loop: it is a blocking HTTP call
     except Exception:
         verified = False
     if not verified:
@@ -204,3 +206,53 @@ def simulate_stray(admin: User = Depends(require_admin), db: Session = Depends(g
     svc.record_c2b(db, rc, random.randrange(500, 10_000, 250) * 100, "2547" + "".join(random.choices(string.digits, k=8)), "JP" + "".join(random.choices(string.ascii_uppercase, k=4)))
     db.commit()
     return {"receipt": rc}
+
+
+# ---------------- admin: all M-Pesa transactions + simulate ----------------
+def _mask(p: str | None) -> str:
+    return p if not p or len(p) < 7 else p[:5] + "***" + p[-3:]
+
+
+@r.get("/admin/mpesa/transactions")
+def mpesa_transactions(kind: str = "", q: str = "", admin: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Every M-Pesa movement in one list: STK and Paybill collections, stray Paybill payments, and payouts."""
+    rows = []
+    for f in db.scalars(select(Funding).where(Funding.method.in_(["mpesa_stk", "mpesa_paybill"])).order_by(Funding.id.desc()).limit(300)):
+        rows.append({"type": "stk" if f.method == "mpesa_stk" else "paybill", "id": f.id, "ref": f.provider_ref, "receipt": f.receipt, "phone": _mask(f.payer_phone),
+                     "amount_kes": f.gross_kes / 100, "status": f.status, "project_id": f.project_id, "note": f.note, "at": f.created_at.isoformat() + "Z", "can_recheck": f.status == "pending" and f.method == "mpesa_stk"})
+    for u in db.scalars(select(UnmatchedPayment).order_by(UnmatchedPayment.id.desc()).limit(100)):
+        rows.append({"type": "stray", "id": u.id, "ref": u.bill_ref, "receipt": u.receipt, "phone": _mask(u.msisdn), "amount_kes": u.amount_minor / 100,
+                     "status": u.status, "note": u.reason, "at": u.created_at.isoformat() + "Z"})
+    for p in db.scalars(select(Payout).order_by(Payout.id.desc()).limit(200)):
+        v = db.get(Vendor, p.vendor_id)
+        if v and v.payout_type in ("paybill", "till", "phone"):
+            rows.append({"type": "payout", "id": p.id, "ref": p.provider_ref, "receipt": None, "phone": None, "vendor": v.name, "amount_kes": p.amount_minor / 100,
+                         "status": p.status, "note": p.failure_reason, "at": p.created_at.isoformat() + "Z"})
+    if kind:
+        rows = [x for x in rows if x["type"] == kind]
+    if q:
+        n = q.lower()
+        rows = [x for x in rows if n in " ".join(str(x.get(k) or "") for k in ("ref", "receipt", "phone", "vendor", "note", "amount_kes")).lower()]
+    rows.sort(key=lambda x: x["at"], reverse=True)
+    ok = [x for x in rows if x["status"] in ("succeeded", "allocated")]
+    return {"rows": rows[:300], "totals": {"count": len(rows), "collected_kes": sum(x["amount_kes"] for x in ok if x["type"] in ("stk", "paybill")),
+                                           "paid_out_kes": sum(x["amount_kes"] for x in ok if x["type"] == "payout"), "pending": sum(1 for x in rows if x["status"] in ("pending", "open")),
+                                           "provider": settings.funding_provider, "simulator": settings.daraja_sim}}
+
+
+@r.post("/admin/mpesa/simulate-c2b")
+def simulate_c2b(body: dict, admin: User = Depends(require_admin)):
+    """Daraja's own sandbox 'simulate' call: a customer pays the paybill. Works against the built-in simulator or Safaricom's sandbox."""
+    if settings.funding_provider != "daraja":
+        raise HTTPException(409, "Set FUNDING_PROVIDER=daraja to use this")
+    try:
+        amount, phone, ref = int(body.get("amount")), str(body.get("phone", "")), str(body.get("account", "")).strip()
+    except (TypeError, ValueError):
+        raise HTTPException(422, "amount must be a whole number")
+    from .providers import _daraja_token
+    try:
+        resp = httpx.post(f"{settings.daraja_base}/mpesa/c2b/v1/simulate", timeout=30, headers={"Authorization": f"Bearer {_daraja_token()}"},
+                          json={"ShortCode": settings.mpesa_shortcode, "CommandID": "CustomerPayBillOnline", "Amount": amount, "Msisdn": phone, "BillRefNumber": ref})
+        return resp.json()
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Could not reach Daraja: {type(e).__name__}")

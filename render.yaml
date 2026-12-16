@@ -28,5 +28,13 @@ services:
       - { key: DEMO_SEED, value: "1" }
       - { key: DEMO_PASSWORD, value: Demo-Pass-2026 }
       - { key: MOCK_SETTLE_DELAY_S, value: "4" }
+      - { key: DARAJA_SIM, value: "1" }
+      - { key: FUNDING_PROVIDER, value: daraja }
+      - { key: DARAJA_BASE, value: "https://jengapay-5xts.onrender.com/sim/daraja" }
+      - { key: DARAJA_CONSUMER_KEY, value: demo-consumer-key }
+      - { key: DARAJA_CONSUMER_SECRET, value: demo-consumer-secret }
+      - { key: MPESA_SHORTCODE, value: "174379" }
+      - { key: MPESA_PASSKEY, value: demo-passkey-for-simulator }
+      - { key: SIM_DELAY_S, value: "3" }
       - { key: SENTRY_DSN, sync: false }                      # optional, paste in the dashboard
       - { key: METRICS_TOKEN, generateValue: true }

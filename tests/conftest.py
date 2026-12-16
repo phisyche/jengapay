@@ -4,6 +4,8 @@ os.environ.setdefault("DATABASE_URL", f"sqlite:///{_tmp}/t.db")
 os.environ["APP_ENV"] = "dev"
 os.environ["DEMO_MODE"] = "1"
 os.environ["MESSENGER_LOOP"] = "0"
+os.environ["DARAJA_SIM"] = "1"
+os.environ["SIM_DELAY_S"] = "0"
 os.environ["RATE_LIMIT_AUTH"] = "0"
 os.environ["RATE_LIMIT_HOOKS"] = "0"
 os.environ["ADMIN_EMAIL"] = "admin@example.com"

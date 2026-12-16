@@ -19,6 +19,8 @@ class Settings:
     fx_spread_bps = int(os.getenv("FX_SPREAD_BPS", "60"))
     # Per-method fee override (bps). Methods not listed use FEE_BPS. ASSUMED defaults: tune to real provider costs.
     method_fee_bps = {"mpesa_stk": 50, "mpesa_paybill": 50, "bank": 75, **{k: int(v) for k, v in json.loads(os.getenv("METHOD_FEE_BPS", "{}")).items()}}
+    daraja_sim = os.getenv("DARAJA_SIM", "0") == "1"   # serve a Daraja sandbox simulator at /sim/daraja (demos only)
+    sim_delay_s = float(os.getenv("SIM_DELAY_S", "3"))
     sms_provider = os.getenv("SMS_PROVIDER", "mock")  # mock | africastalking (UNTESTED against the real API)
     at_username = os.getenv("AT_USERNAME", "")
     at_api_key = os.getenv("AT_API_KEY", "")

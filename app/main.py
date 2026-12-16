@@ -54,6 +54,11 @@ from .files import r as files_router, safe_url
 app.include_router(files_router)
 from .messaging import r as messaging_router
 app.include_router(messaging_router)
+from .search import r as search_router
+app.include_router(search_router)
+if settings.daraja_sim:
+    from .daraja_sim import r as sim_router
+    app.include_router(sim_router)
 from . import ops
 ops.setup(app)
 
