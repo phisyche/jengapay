@@ -71,7 +71,7 @@ def test_orders_voucher_goods_school_fees(c, admin):
     q = c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 5100, "method": "mpesa_paybill"}).json()
     f = c.req("POST", f"/projects/{pid}/fund", t, json={"quote_id": q["quote_id"], "method": "mpesa_paybill"}, headers={"Idempotency-Key": uuid.uuid4().hex}).json()
     c2b(c, "VOUCHER0001", 5100, f["provider_ref"])
-    assert "receipt or delivery note" in c.req("POST", f"/milestones/{mid}/approve", t).json()["detail"] or True
+    assert "receipt or delivery note" in c.req("POST", f"/milestones/{mid}/approve", t).json()["detail"]
     vt, _ = c.register(uid(), "vendor", "Naivas ops")
     # the merchant account is not linked to the vendor row here, so the sender (owner) may add the code as evidence
     assert c.req("POST", f"/milestones/{mid}/evidence", t, json={"url": "https://vouchers.example.com/v/ABC123", "note": "Voucher code ABC123", "kind": "voucher"}).status_code == 201
@@ -173,3 +173,53 @@ def test_seed_shop_merchants_and_sample_orders(c):
         cats = [v.category for v in db.scalars(select(Vendor))]
         assert cats.count("Supermarket") >= 2 and cats.count("Wholesale") >= 3 and cats.count("School") >= 2
         assert db.scalar(select(Project).where(Project.kind == "voucher")) and db.scalar(select(Project).where(Project.kind == "school_fees"))
+
+
+# ---------- uploads, URL safety, profiles, analytics ----------
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 64
+
+
+def test_unsafe_links_rejected_and_uploads_validated(c, admin):
+    t, _ = c.register(uid())
+    nai = cat_vendor(c, admin, "Supermarket", name="Naivas (demo)")
+    o = c.req("POST", "/orders", t, json={"type": "voucher", "vendor_id": nai, "amount_kes": 5000, "recipient_name": "Mama"}).json()
+    ev = f"/milestones/{o['milestone_id']}/evidence"
+    for bad in ["javascript:alert(1)", "http://example.com/a.png", "https://user:pw@example.com/x", "https://127.0.0.1/x", "https://localhost/x", "https://example.com/<script>", "//evil.com/x", "data:text/html;base64,AAAA", "/files/abc"]:
+        assert c.req("POST", ev, t, json={"url": bad, "kind": "photo"}).status_code == 422, bad
+    # upload: only real images/pdf, size-limited, magic bytes checked
+    assert c.req("POST", "/uploads", t, content=b"<html><script>alert(1)</script>", headers={"X-Filename": "x.png"}).status_code == 415
+    assert c.req("POST", "/uploads", None, content=PNG).status_code in (401, 403)
+    assert c.req("POST", "/uploads", t, content=PNG + b"0" * (5 * 1024 * 1024)).status_code == 413
+    up = c.req("POST", "/uploads", t, content=PNG, headers={"X-Filename": "../../evil name?.png"})
+    assert up.status_code == 201, up.text
+    f = up.json()
+    assert f["type"] == "image/png" and "/" not in f["name"] and "?" not in f["name"]
+    # attach as evidence, owner can open via a short-lived signed link, strangers cannot
+    assert c.req("POST", ev, t, json={"url": f["url"], "kind": "voucher"}).status_code == 201
+    link = c.req("GET", f"/files/{f['id']}/link", t).json()["url"]
+    got = c.req("GET", link)
+    assert got.status_code == 200 and got.content == PNG and got.headers["content-type"] == "image/png"
+    assert got.headers["x-content-type-options"] == "nosniff" and "sandbox" in got.headers["content-security-policy"]
+    assert c.req("GET", link.replace("&s=", "&s=0")).status_code == 403
+    assert c.req("GET", f"/files/{f['id']}").status_code == 422
+    other, _ = c.register(uid())
+    assert c.req("GET", f"/files/{f['id']}/link", other).status_code == 404
+    assert c.req("GET", f"/files/{f['id']}/link", admin).status_code == 200
+    assert c.req("DELETE", f"/files/{f['id']}", t).status_code == 409   # attached
+
+
+def test_profiles_and_analytics(c, admin):
+    t, _ = c.register(uid())
+    nai = cat_vendor(c, admin, "Supermarket", name="Naivas (demo)")
+    p = c.req("GET", f"/profiles/vendor/{nai}", t).json()
+    assert p["name"] == "Naivas (demo)" and "payout_account" not in p and "kra_pin" not in p
+    assert "payout_account" in c.req("GET", f"/profiles/vendor/{nai}", admin).json()
+    me = c.req("GET", "/me", t).json()
+    other, _ = c.register(uid())
+    assert c.req("GET", f"/profiles/user/{me['id']}", other).status_code == 404       # no shared project
+    assert c.req("GET", f"/profiles/user/{me['id']}", admin).json()["email"] == me["email"]
+    assert "email" not in c.req("GET", f"/profiles/user/{me['id']}", t).json()
+    for tok in (admin, t):
+        a = c.req("GET", "/analytics", tok)
+        assert a.status_code == 200 and isinstance(a.json()["charts"], list)
+    assert len(c.req("GET", "/analytics", admin).json()["charts"]) >= 5

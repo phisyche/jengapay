@@ -19,6 +19,11 @@
   const g = p => call('GET', p), po = (p, b) => call('POST', p, b || undefined);
   const API = {
     call,
+    async upload(file) {
+      if (file.size > 5 * 1024 * 1024) throw new Error('File is larger than 5 MB');
+      const r = await fetch(BASE + '/uploads', { method: 'POST', headers: { Authorization: 'Bearer ' + token, 'X-Filename': file.name.replace(/[^\w. -]/g, '_'), 'Content-Type': 'application/octet-stream' }, body: file });
+      const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.detail || 'Upload failed'); return d;
+    },
     mode: 'server', demo: false,
     async init() { try { const h = await g('/health'); this.demo = !!h.demo; } catch (e) {} return this.demo; },
     async demoAccounts() { if (!this.demo) return null; try { return await g('/demo/accounts'); } catch (e) { return null; } },

@@ -42,6 +42,7 @@ def setup(app: FastAPI):
         dt = time.perf_counter() - t0
         resp.headers.update({"X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin", "X-Frame-Options": "DENY",
                              "Permissions-Policy": "geolocation=(self), camera=(), microphone=()"})
+        resp.headers.setdefault("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'")
         if settings.env == "prod":
             resp.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
         if path not in ("/health", "/ready", "/metrics") and not path.startswith("/app/"):

@@ -159,3 +159,4 @@ td.r,th.r{text-align:right}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spinner{animation-duration:3s}}
 @media (max-width:420px){.methods{grid-template-columns:1fr}}
+.link{color:var(--ink);text-decoration:underline;text-decoration-color:var(--brand);text-underline-offset:3px;cursor:pointer}.link:hover{color:var(--brand)}

@@ -163,6 +163,7 @@ td.r,th.r{text-align:right}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spinner{animation-duration:3s}}
 @media (max-width:420px){.methods{grid-template-columns:1fr}}
+.link{color:var(--ink);text-decoration:underline;text-decoration-color:var(--brand);text-underline-offset:3px;cursor:pointer}.link:hover{color:var(--brand)}
 
 </style>
 <div id="app"></div>
@@ -530,7 +531,7 @@ td.r,th.r{text-align:right}
       const vs = await API.vendors(), cats = ['All', ...new Set(vs.map(v => v.category))], f = st.filter;
       return `<div class="page-head"><div><h1>Verified vendors</h1><p>Every vendor here has passed an identity and payout-account check.</p></div></div>
       <div class="row" style="margin-bottom:14px">${cats.map(c => `<button class="chip ${c === f ? 'brand' : ''}" style="border:0;cursor:pointer;padding:6px 12px" data-act="filter" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-      ${vs.length ? `<div class="grid g3">${vs.filter(v => f === 'All' || v.category === f).map(v => `<div class="card"><span class="chip">${esc(v.category)}</span><h3 style="margin:10px 0 4px">${esc(v.name)}</h3><div class="muted small">${esc(v.county || 'Kenya')} · paid via ${({ paybill: 'Paybill', till: 'Till', phone: 'M-Pesa phone', bank: 'Bank' })[v.payout_type]}</div><div class="chip ok" style="margin-top:12px">Verified</div></div>`).join('')}</div>` : empty('No verified vendors yet')}`;
+      ${vs.length ? `<div class="grid g3">${vs.filter(v => f === 'All' || v.category === f).map(v => `<div class="card"><span class="chip">${esc(v.category)}</span><h3 style="margin:10px 0 4px"><a href="#" class="link" data-act="vprofile" data-id="${esc(v.id)}">${esc(v.name)}</a></h3><div class="muted small">${esc(v.county || 'Kenya')} · paid via ${({ paybill: 'Paybill', till: 'Till', phone: 'M-Pesa phone', bank: 'Bank' })[v.payout_type]}</div><div class="chip ok" style="margin-top:12px">Verified</div></div>`).join('')}</div>` : empty('No verified vendors yet')}`;
     },
     async dashboard() {
       const d = await API.vendorDashboard(), p = d.profiles[0];
@@ -570,7 +571,7 @@ td.r,th.r{text-align:right}
   function msCard(m, p, role) {
     const owner = role === 'owner' || role === 'admin', insp = role === 'inspector', done = DONE[m.status], fail = m.status === 'PAYOUT_FAILED';
     const canApprove = owner && (m.status === 'VERIFIED' || (m.status === 'SUBMITTED' && !p.require_inspector));
-    return `<div class="card"><div class="ms"><div><div class="ms-title">${esc(m.title)}</div><div class="muted small">${esc(m.vendor || '')} · <b class="num">${kes(m.amount_kes)}</b></div>
+    return `<div class="card"><div class="ms"><div><div class="ms-title">${esc(m.title)}</div><div class="muted small"><a href="#" class="link" data-act="vprofile" data-id="${esc(m.vendor_id)}">${esc(m.vendor || '')}</a> · <b class="num">${kes(m.amount_kes)}</b></div>
       <div class="steps">${STEPS.map((s, i) => `<span class="step ${i < done ? 'done' : ''} ${i === done && !fail && m.status !== 'PAID' ? 'now' : ''} ${fail && i === 3 ? 'fail' : ''}"><i>${i < done ? '✓' : fail && i === 3 ? '!' : i + 1}</i>${s}</span>`).join('')}</div></div>
       <div class="ms-actions">${chipStatus(m.status)}</div></div>
       <div class="ms-actions" style="margin-top:12px;justify-content:flex-start">
@@ -628,7 +629,7 @@ td.r,th.r{text-align:right}
     fundCtx = { set: m => { method = m; paint(); if (m.startsWith('mpesa') && !(parseFloat($('#f-amt').value) >= 10 && Number.isInteger(parseFloat($('#f-amt').value)))) $('#f-amt').value = 5000; upd(); } };
     $('#f-ccy').onchange = upd; $('#f-amt').oninput = deb; paint(); upd();
   }
-  const X = { cancel: () => '', proj: () => '', ms: () => '', bankProof: () => {} };
+  const X = { ev: () => '', cancel: () => '', proj: () => '', ms: () => '', bankProof: () => {} };
   let fundCtx = null;
   const copyBtn = v => `<button type="button" class="btn sm" data-act="copy" data-v="${esc(v)}">Copy</button>`;
   const irow = (k, v, c) => `<div class="line"><span class="muted">${k}</span><span class="row"><b class="num">${esc(v)}</b>${c ? copyBtn(v) : ''}</span></div>`;
@@ -662,13 +663,13 @@ td.r,th.r{text-align:right}
     $('#msform').dataset.pid = pid;
   }
   function openEvidence(id) {
-    modal(`${mhead('Add evidence', 'Link to photos or a short video. Add the location if you are on site.')}<form id="evform"><div class="err" id="eerr" hidden></div><div class="field"><label for="e-kind">What are you submitting?</label><select id="e-kind"><option value="photo">Photo or video of the work</option><option value="receipt">Receipt (till or Paybill confirmation)</option><option value="delivery_note">Delivery note</option><option value="voucher">Voucher code or e-gift link</option></select></div><div class="field"><label for="e-url">Link to the file</label><input id="e-url" type="url" required placeholder="https://"></div><div class="field"><label for="e-note">What does it show?</label><textarea id="e-note"></textarea></div><div class="row"><button class="btn" type="button" data-act="geo">Use my location</button><span class="muted small" id="geo">Optional</span></div><button class="btn primary" style="width:100%;margin-top:16px" type="submit">Submit evidence</button></form>`);
+    modal(`${mhead('Add evidence', 'Link to photos or a short video. Add the location if you are on site.')}<form id="evform"><div class="err" id="eerr" hidden></div><div class="field"><label for="e-kind">What are you submitting?</label><select id="e-kind"><option value="photo">Photo or video of the work</option><option value="receipt">Receipt (till or Paybill confirmation)</option><option value="delivery_note">Delivery note</option><option value="voucher">Voucher code or e-gift link</option></select></div><div class="field"><label for="e-file">Upload a file from your device</label><input id="e-file" type="file" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf"><div class="hint">JPG, PNG, GIF, WebP or PDF, up to 5 MB. Or paste a secure link instead.</div></div><div class="field"><label for="e-url">Or link to the file (https only)</label><input id="e-url" type="url" placeholder="https://"></div><div class="field"><label for="e-note">What does it show?</label><textarea id="e-note"></textarea></div><div class="row"><button class="btn" type="button" data-act="geo">Use my location</button><span class="muted small" id="geo">Optional</span></div><button class="btn primary" style="width:100%;margin-top:16px" type="submit">Submit evidence</button></form>`);
     $('#evform').dataset.id = id;
   }
   async function openMs(id) {
     const m = await API.milestone(id);
     modal(`${mhead(m.title, `${m.project} · ${m.vendor} · ${kes(m.amount_kes)}`)}<div class="row" style="margin-bottom:14px">${chipStatus(m.status)}${m.payout ? `<span class="chip">Payout ${esc(m.payout.status)}</span>` : ''}</div>${m.payout && m.payout.failure_reason ? `<div class="err">${esc(m.payout.failure_reason)}</div>` : ''}
-    ${m.evidence.length ? `<div class="stack">${m.evidence.map(e => `<div class="card flat"><div class="row between"><span class="row"><b>${esc(e.by)}</b><span class="chip ${e.kind && e.kind !== 'photo' ? 'ok' : ''}">${EVK[e.kind] || 'Photo'}</span></span><span class="muted small">${ago(e.at)}</span></div>${e.note ? `<p style="margin:6px 0">${esc(e.note)}</p>` : ''}<a href="${/^https:\/\//.test(e.url) ? esc(e.url) : '#'}" target="_blank" rel="noopener noreferrer" class="small">${esc(e.url.replace(/^https?:\/\//, '').slice(0, 60))}</a>${e.lat != null ? `<div class="muted small">Location: ${num(e.lat, 4)}, ${num(e.lon, 4)}</div>` : ''}</div>`).join('')}</div>` : '<div class="empty">No evidence yet.</div>'}`, true);
+    ${m.evidence.length ? `<div class="stack">${m.evidence.map(e => `<div class="card flat"><div class="row between"><span class="row"><b>${esc(e.by)}</b><span class="chip ${e.kind && e.kind !== 'photo' ? 'ok' : ''}">${EVK[e.kind] || 'Photo'}</span></span><span class="muted small">${ago(e.at)}</span></div>${e.note ? `<p style="margin:6px 0">${esc(e.note)}</p>` : ''}${/^\/files\/\d+$/.test(e.url) ? `<button class="btn sm" data-act="openfile" data-id="${esc(e.url.slice(7))}">Open uploaded file</button>` : /^https:\/\//.test(e.url) ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer nofollow" class="small">${esc(e.url.replace(/^https?:\/\//, '').slice(0, 60))}</a>` : '<span class="muted small">Link hidden: not a secure address</span>'}${X.ev(e, m)}${e.lat != null ? `<div class="muted small">Location: ${num(e.lat, 4)}, ${num(e.lon, 4)}</div>` : ''}</div>`).join('')}</div>` : '<div class="empty">No evidence yet.</div>'}`, true);
   }
 
   /* ---------- events ---------- */
@@ -718,7 +719,7 @@ td.r,th.r{text-align:right}
       else if (id === 'refundform') { await API.adminRefund(f.dataset.id, $('#rf-r').value.trim()); closeModal(); toast('Marked as refunded'); refresh(true); }
       else if (id === 'planform') { const plan = f._plan; let n = 0; for (let i = 0; i < plan.length; i++) { if (!f.querySelector(`[data-i="${i}"]`).checked) continue; await API.addMilestone(f.dataset.pid, { title: plan[i][0], vendor_id: isNaN(+f.querySelector(`[data-v="${i}"]`).value) ? f.querySelector(`[data-v="${i}"]`).value : +f.querySelector(`[data-v="${i}"]`).value, amount_kes: parseFloat(f.querySelector(`[data-a="${i}"]`).value) }); n++; } closeModal(); toast(n + ' milestones added'); refresh(true); }
       else if (id === 'msform') { await API.addMilestone(f.dataset.pid, { title: $('#m-t').value.trim(), vendor_id: isNaN(+$('#m-v').value) ? $('#m-v').value : +$('#m-v').value, amount_kes: parseFloat($('#m-a').value) }); closeModal(); toast('Milestone added'); refresh(true); }
-      else if (id === 'evform') { const g = $('#geo'); await API.evidence(f.dataset.id, { kind: $('#e-kind').value, url: $('#e-url').value.trim(), note: $('#e-note').value.trim() || null, lat: g.dataset.lat ? +g.dataset.lat : null, lon: g.dataset.lon ? +g.dataset.lon : null }); closeModal(); toast('Evidence submitted'); refresh(true); }
+      else if (id === 'evform') { const g = $('#geo'); let eu = $('#e-url').value.trim(); const ef = $('#e-file').files[0]; if (ef) eu = (await API.upload(ef)).url; if (!eu) throw new Error('Choose a file or paste a link'); await API.evidence(f.dataset.id, { kind: $('#e-kind').value, url: eu, note: $('#e-note').value.trim() || null, lat: g.dataset.lat ? +g.dataset.lat : null, lon: g.dataset.lon ? +g.dataset.lon : null }); closeModal(); toast('Evidence submitted'); refresh(true); }
       else if (id === 'rejform') { await API.reject(f.dataset.id, $('#r-why').value.trim()); closeModal(); toast('Sent back for rework'); refresh(true); }
       else if (id === 'personform') { const em = $('#pe-email').value.trim(); await (person === 'viewer' ? API.addViewer(st.route.id, em) : API.addInspector(st.route.id, em)); closeModal(); toast(person === 'viewer' ? 'Shared with family' : 'Inspector added'); refresh(true); }
       else if (id === 'vendorform') { await API.createVendor({ name: $('#v-name').value.trim(), category: $('#v-cat').value, county: $('#v-county').value.trim() || null, payout_type: $('#v-type').value, payout_account: $('#v-acct').value.trim(), payout_reference: $('#v-ref').value.trim() || null, kra_pin: $('#v-kra').value.trim() || null }); toast('Submitted', 'We will verify your payout account shortly.'); refresh(true); }

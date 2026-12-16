@@ -5,7 +5,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -46,6 +46,8 @@ app.include_router(extra_router)
 app.include_router(mpesa_router)
 from .crud import r as crud_router
 app.include_router(crud_router)
+from .files import r as files_router, safe_url
+app.include_router(files_router)
 from . import ops
 ops.setup(app)
 
@@ -104,6 +106,12 @@ class MilestoneIn(BaseModel):
 
 class EvidenceIn(BaseModel):
     url: str = Field(min_length=8, max_length=500)
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v):
+        return safe_url(v)
+
     note: str | None = None
     kind: str = Field(default="photo", pattern="^(photo|receipt|delivery_note|voucher)$")
     lat: float | None = Field(default=None, ge=-90, le=90)

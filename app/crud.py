@@ -1,7 +1,8 @@
 """Create / read / update / delete for every account type, bank-transfer completion, one-click release and shop/school orders.
 Rule of thumb: anything that has touched money is never deleted, only closed, suspended or archived."""
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+from .files import safe_url
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -380,7 +381,12 @@ def delete_milestone(mid: int, user: User = Depends(current_user), db: Session =
 class EvidencePatch(BaseModel):
     note: str | None = None
     kind: str | None = Field(default=None, pattern="^(photo|receipt|delivery_note|voucher)$")
-    url: str | None = Field(default=None, pattern="^https://")
+    url: str | None = None
+
+    @field_validator("url")
+    @classmethod
+    def _url(cls, v):
+        return safe_url(v)
 
 
 def _my_evidence(db, user, eid) -> tuple[Evidence, Milestone]:
@@ -422,7 +428,12 @@ def delete_evidence(eid: int, user: User = Depends(current_user), db: Session = 
 # ===================== funding: proof, cancel, reject =====================
 class ProofIn(BaseModel):
     reference: str = Field(min_length=3, max_length=60)
-    proof_url: str | None = Field(default=None, pattern="^https://")
+    proof_url: str | None = None
+
+    @field_validator("proof_url")
+    @classmethod
+    def _url(cls, v):
+        return safe_url(v)
 
 
 @r.post("/fundings/{fid}/proof")
