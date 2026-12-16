@@ -30,7 +30,7 @@ window.JP_EXTRA = function (U) {
 
   /* ---- NAV ---- */
   NAV.diaspora.splice(1, 0, ['shop', 'Send &amp; shop']);
-  NAV.admin.splice(3, 0, ['a-projects', 'Projects']);
+  NAV.admin.splice(3, 0, ['a-projects', 'Projects']); NAV.admin.splice(NAV.admin.length - 1, 0, ['a-messages', 'Messages'], ['a-golive', 'Go-live']);
   Object.keys(NAV).forEach(r => NAV[r].push(['me', 'Profile']));
 
   /* ---- Send & shop ---- */
@@ -108,6 +108,15 @@ window.JP_EXTRA = function (U) {
     }).replace(/(<button class="btn sm[^"]*" data-act="markrecv" data-id="(\d+)">[^<]*<\/button>)/g, `$1 <button class="btn sm danger" data-act="freject" data-id="$2">Reject</button>`);
   };
 
+  PAGES['a-messages'] = async () => {
+    const ms = await call('GET', '/admin/messages');
+    return head('Messages', 'Texts queued for senders and family. Numbers are masked. Failed messages can be retried.') + table(['When', 'To', 'Message', 'Status', ''], ms.map(m => [ago(m.at), `${esc(m.user)}<div class="muted small">${esc(m.to)}</div>`, esc(m.body), `<span class="chip ${m.status === 'sent' ? 'ok' : m.status === 'failed' ? 'bad' : 'warn'}" title="${esc(m.error || '')}">${esc(m.status)}</span>`, m.status === 'failed' ? `<button class="btn sm" data-act="msgretry" data-id="${m.id}">Retry</button>` : '']), 'No messages yet. Add a phone number to a profile and make a payment.');
+  };
+  PAGES['a-golive'] = async () => {
+    const r = await call('GET', '/admin/readiness');
+    return `<div class="page-head"><div><h1>Go-live checklist</h1><p>What still stands between this deployment and handling real money.</p></div><span class="chip ${r.ready ? 'ok' : 'warn'}">${r.ready ? 'Ready' : r.checks.filter(c => !c.ok).length + ' to fix'}</span></div>` + `<div class="stack">${r.checks.map(c => `<div class="card flat row between"><span><b>${esc(c.name)}</b>${c.fix ? `<div class="muted small">${esc(c.fix)}</div>` : ''}</span><span class="chip ${c.ok ? 'ok' : 'warn'}">${c.ok ? 'Done' : 'To do'}</span></div>`).join('')}</div>`;
+  };
+
   /* ---- profile ---- */
   PAGES.me = async () => {
     const u = await API.session();
@@ -128,6 +137,7 @@ window.JP_EXTRA = function (U) {
   let A_extra;
   const A = {
     order: (el) => openOrder(el.dataset.k),
+    msgretry: (el) => guard(() => call('POST', `/admin/messages/${el.dataset.id}/retry`), 'Queued again'),
     fcancel: async (el) => { if (await ask('Cancel this payment?', 'Only do this if you have not sent the money. A late payment would be held for review.', 'Cancel payment', true)) guard(() => call('POST', `/fundings/${el.dataset.id}/cancel`), 'Payment cancelled'); },
     freject: (el) => formModal('rejfund', 'Reject this payment', 'The sender is told why.', [{ k: 'why', label: 'Reason', type: 'textarea', req: 1 }], 'Reject', async v => { await call('POST', `/admin/fundings/${el.dataset.id}/reject`, { reason: v.why }); ok('Payment rejected'); }, 1),
     releaseall: async () => {

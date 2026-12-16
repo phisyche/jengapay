@@ -35,10 +35,16 @@ def audit(db: Session, project_id, actor_id, action: str, **detail):
         queue_event(db, set(), "admin", action=action)
 
 
+SMS_KINDS = {"funding", "payout", "evidence", "project"}
+
+
 def notify(db: Session, user_ids, kind: str, title: str, body: str = "", project_id=None):
     for uid in {u for u in user_ids if u}:
         db.add(Notification(user_id=uid, kind=kind, title=title[:200], body=body[:400], project_id=project_id))
         queue_event(db, {uid}, "notify", user_id=uid, kind=kind, title=title, body=body, project_id=project_id)
+        if kind in SMS_KINDS:
+            from .messaging import enqueue
+            enqueue(db, uid, f"JengaPay: {title}. {body}".strip())
 
 
 def members(db: Session, project_id: int, roles=None) -> set[int]:

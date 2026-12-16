@@ -19,6 +19,11 @@ class Settings:
     fx_spread_bps = int(os.getenv("FX_SPREAD_BPS", "60"))
     # Per-method fee override (bps). Methods not listed use FEE_BPS. ASSUMED defaults: tune to real provider costs.
     method_fee_bps = {"mpesa_stk": 50, "mpesa_paybill": 50, "bank": 75, **{k: int(v) for k, v in json.loads(os.getenv("METHOD_FEE_BPS", "{}")).items()}}
+    sms_provider = os.getenv("SMS_PROVIDER", "mock")  # mock | africastalking (UNTESTED against the real API)
+    at_username = os.getenv("AT_USERNAME", "")
+    at_api_key = os.getenv("AT_API_KEY", "")
+    at_sender = os.getenv("AT_SENDER", "")
+    messenger_loop = os.getenv("MESSENGER_LOOP", "1") == "1"
     quote_ttl_seconds = int(os.getenv("QUOTE_TTL_SECONDS", "900"))
 
     # Risk limits, in KES whole shillings (converted to minor units below).

@@ -14,6 +14,7 @@ from .extra import r as extra_router
 from .mpesa import r as mpesa_router
 from .realtime import hub
 from .config import mid_rates, settings
+from . import migrate
 from .db import Base, SessionLocal, engine, ensure_columns, get_db
 from .models import AuditEvent, Evidence, Funding, Milestone, Payout, Project, ProjectMember, User, Vendor
 from .security import current_user, hash_password, make_token, require_admin, sign_webhook, verify_password, verify_webhook
@@ -26,8 +27,7 @@ async def lifespan(app: FastAPI):
                                    or settings.mpesa_callback_token.startswith("dev-")):
         raise RuntimeError("Refusing to start in prod with default secrets")
     hub.attach(asyncio.get_running_loop())
-    Base.metadata.create_all(engine)  # use Alembic migrations before real launch
-    ensure_columns()
+    migrate.run()  # fresh DB: Alembic; pre-Alembic DB: add missing parts, stamp; else upgrade
     with SessionLocal() as db:
         if not db.scalar(select(User).where(User.email == settings.admin_email)):
             db.add(User(email=settings.admin_email, name="Admin", role="admin", kyc_status="verified",
@@ -37,7 +37,11 @@ async def lifespan(app: FastAPI):
         from .seed import seed_demo
         with SessionLocal() as db:
             seed_demo(db)
+    from .messaging import loop as _msg_loop
+    task = asyncio.create_task(_msg_loop()) if settings.messenger_loop else None
     yield
+    if task:
+        task.cancel()
 
 
 app = FastAPI(title="JengaPay API", version="0.2.0", lifespan=lifespan)
@@ -48,6 +52,8 @@ from .crud import r as crud_router
 app.include_router(crud_router)
 from .files import r as files_router, safe_url
 app.include_router(files_router)
+from .messaging import r as messaging_router
+app.include_router(messaging_router)
 from . import ops
 ops.setup(app)
 

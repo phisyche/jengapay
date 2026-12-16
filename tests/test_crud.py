@@ -222,3 +222,49 @@ def test_profiles_and_analytics(c, admin):
         a = c.req("GET", "/analytics", tok)
         assert a.status_code == 200 and isinstance(a.json()["charts"], list)
     assert len(c.req("GET", "/analytics", admin).json()["charts"]) >= 5
+
+
+def test_sms_outbox_queues_sends_and_hides_numbers(c, admin):
+    from app import messaging
+    from app.db import SessionLocal
+    from app.models import Message
+    from sqlalchemy import select
+    assert messaging.normalize_phone("0712 345 678") == "+254712345678" and messaging.normalize_phone("254722000111") == "+254722000111"
+    assert messaging.normalize_phone("abc") is None and messaging.normalize_phone("12345") is None
+    t, _ = c.register(uid())
+    assert c.req("PATCH", "/me", t, json={"phone": "0712345678"}).status_code == 200
+    nai = cat_vendor(c, admin, "Supermarket", name="Naivas (demo)")
+    o = c.req("POST", "/orders", t, json={"type": "voucher", "vendor_id": nai, "amount_kes": 5000, "recipient_name": "Mama"}).json()
+    q = c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 5100, "method": "mpesa_paybill"}).json()
+    f = c.req("POST", f"/projects/{o['project_id']}/fund", t, json={"quote_id": q["quote_id"], "method": "mpesa_paybill"}, headers={"Idempotency-Key": uuid.uuid4().hex}).json()
+    c2b(c, "SMSTEST001", 5100, f["provider_ref"])
+    with SessionLocal() as db:
+        ms = db.scalars(select(Message).where(Message.to_phone == "+254712345678")).all()
+        assert ms and all(m.status == "queued" for m in ms)
+    assert messaging.send_pending() >= 1
+    rows = c.req("GET", "/admin/messages", admin).json()
+    mine = [m for m in rows if m["to"].startswith("+254712345")]
+    assert mine and mine[0]["status"] == "sent" and mine[0]["to"].endswith("***") and "712345678" not in mine[0]["to"]
+    assert c.req("GET", "/admin/messages", t).status_code == 403
+    assert c.req("POST", f"/admin/messages/{mine[0]['id']}/retry", admin).status_code == 200
+
+
+def test_sms_failure_retries_once_then_fails(c, admin, monkeypatch):
+    from app import messaging
+    from app.db import SessionLocal
+    from app.models import Message, User
+    from sqlalchemy import select
+    class Boom:
+        def send(self, m):
+            raise RuntimeError("gateway down")
+    monkeypatch.setattr(messaging, "provider", lambda: Boom())
+    t, _ = c.register(uid())
+    c.req("PATCH", "/me", t, json={"phone": "0722111222"})
+    with SessionLocal() as db:
+        u = db.scalar(select(User).where(User.phone == "0722111222"))
+        messaging.enqueue(db, u.id, "hello")
+        db.commit()
+    messaging.send_pending(); messaging.send_pending(); messaging.send_pending()
+    with SessionLocal() as db:
+        m = db.scalar(select(Message).where(Message.to_phone == "+254722111222"))
+        assert m.status == "failed" and m.attempts == 2 and "gateway" in m.error
