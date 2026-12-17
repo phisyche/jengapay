@@ -94,12 +94,15 @@
   async function submitAuth(form) {
     const err = $('#autherr'); err.hidden = true;
     try {
+      if (form.dataset.mode === 'mfa') { st.user = await window.JP_MFA.submit(form); return start(); }
       const email = $('#a-email').value.trim(), pw = $('#a-pw').value;
-      st.user = form.dataset.mode === 'reg'
+      const res = form.dataset.mode === 'reg'
         ? await API.register({ email, name: $('#a-name').value.trim(), password: pw, role: $('#a-role').value, country: ($('#a-country').value || '').trim() || null })
         : await API.login(email, pw);
+      if (res.mfa_required && window.JP_MFA) return window.JP_MFA.begin(res.mfa_token, form);
+      st.user = res;
       start();
-    } catch (e) { err.textContent = e.message; err.hidden = false; }
+    } catch (e) { err.textContent = e.message; err.hidden = false; const sb = form.querySelector('[type=submit]'); if (sb) sb.disabled = false; }
   }
 
   /* ---------- shell ---------- */
@@ -346,7 +349,7 @@
   async function pay(ok) { const m = $('#modal'), f = m._f; try { await API.payNow(f, ok); closeModal(); toast(ok ? 'Payment received' : 'Payment declined', ok ? 'Funds are now in escrow.' : '', !ok); refresh(true); } catch (e) { toast('Payment problem', e.message, true); } }
   let person = null;
   function personForm(title, label, kind) { person = kind; modal(`${mhead(title)}<form id="personform"><div class="err" id="perr2" hidden></div><div class="field"><label for="pe-email">${label}</label><input id="pe-email" type="email" required></div><button class="btn primary" style="width:100%" type="submit">${kind === 'viewer' ? 'Share' : 'Add'}</button></form>`); }
-  async function doLogin(email) { try { st.user = await API.login(email, st.accounts ? st.accounts.password : ''); start(); } catch (e) { toast('Sign in failed', e.message, true); } }
+  async function doLogin(email) { try { const r = await API.login(email, st.accounts ? st.accounts.password : ''); if (r.mfa_required) return toast('Two-factor is on', 'Use the sign-in form and enter your code.', true); st.user = r; start(); } catch (e) { toast('Sign in failed', e.message, true); } }
   const showErr = (id, e) => { const n = $('#' + id); if (n) { n.textContent = e.message; n.hidden = false; } };
   document.addEventListener('submit', async e => {
     e.preventDefault(); const f = e.target, id = f.id; const btn = f.querySelector('[type=submit]'); if (btn) btn.disabled = true;

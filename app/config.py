@@ -12,6 +12,7 @@ class Settings:
     webhook_secret = os.getenv("WEBHOOK_SECRET", "dev-webhook-secret-dev-webhook-secret")
     admin_email = os.getenv("ADMIN_EMAIL", "admin@example.com")
     admin_password = os.getenv("ADMIN_PASSWORD", "change-me-now")
+    require_admin_2fa = os.getenv("REQUIRE_ADMIN_2FA", "0") == "1"   # admins without 2FA can sign in but every other admin route refuses
     token_ttl_minutes = int(os.getenv("TOKEN_TTL_MINUTES", "720"))
 
     # Pricing. 100 bps = 1.00%. FX spread is taken on the mid rate.

@@ -20,6 +20,20 @@ class User(Base):
     phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
     disabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    # two-factor + login protection (see app/twofa.py)
+    totp_secret: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Fernet-encrypted, never returned after setup
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    totp_last_counter: Mapped[int | None] = mapped_column(BigInteger, nullable=True)  # replay guard
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class RecoveryCode(Base):
+    __tablename__ = "recovery_codes"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Vendor(Base):

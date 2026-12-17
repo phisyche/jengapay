@@ -183,7 +183,7 @@ def admin_users(role: str | None = None, admin: User = Depends(require_admin), d
     if role:
         q = q.where(User.role == role)
     return [{"id": u.id, "name": u.name, "email": u.email, "role": u.role, "country": u.country, "kyc_status": u.kyc_status, "phone": u.phone, "disabled": u.disabled,
-             "joined": u.created_at.isoformat() + "Z"} for u in db.scalars(q)]
+             "locked": bool(u.locked_until and u.locked_until > utcnow()), "totp_enabled": bool(u.totp_enabled), "joined": u.created_at.isoformat() + "Z"} for u in db.scalars(q)]
 
 
 @r.get("/admin/vendors")

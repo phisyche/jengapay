@@ -11,3 +11,4 @@ python-multipart>=0.0.9
 pytest>=8
 sentry-sdk[fastapi]>=2.0,<3
 alembic>=1.13
+pyotp>=2.9

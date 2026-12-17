@@ -56,6 +56,8 @@ from .messaging import r as messaging_router
 app.include_router(messaging_router)
 from .search import r as search_router
 app.include_router(search_router)
+from .twofa import r as twofa_router
+app.include_router(twofa_router)
 if settings.daraja_sim:
     from .daraja_sim import r as sim_router
     app.include_router(sim_router)
@@ -197,10 +199,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
 
 @app.post("/auth/login")
 def login(body: LoginIn, db: Session = Depends(get_db)):
-    u = db.scalar(select(User).where(User.email == body.email.lower()))
-    if not u or u.disabled or not verify_password(body.password, u.password_hash):
-        raise HTTPException(401, "Invalid credentials")
-    return {"user": user_out(u), "token": make_token(u)}
+    from . import twofa
+    return twofa.login(body.email, body.password, db)
 
 
 @app.get("/me")

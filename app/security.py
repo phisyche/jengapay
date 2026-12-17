@@ -38,6 +38,8 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer), 
         data = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
     except jwt.PyJWTError:
         raise HTTPException(401, "Invalid or expired token")
+    if data.get("purpose") or data.get("typ"):  # mfa / sse tokens are single-purpose, never an access token
+        raise HTTPException(401, "Invalid or expired token")
     user = db.get(User, int(data["sub"]))
     if not user or user.disabled:
         raise HTTPException(401, "Unknown or disabled user")
@@ -47,6 +49,8 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer), 
 def require_admin(user: User = Depends(current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(403, "Admin only")
+    if settings.require_admin_2fa and not user.totp_enabled:
+        raise HTTPException(403, "Two-factor authentication is required for admins. Enable it on your Profile page.")
     return user
 
 
