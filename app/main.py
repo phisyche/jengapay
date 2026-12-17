@@ -52,6 +52,8 @@ from .crud import r as crud_router
 app.include_router(crud_router)
 from .files import r as files_router, safe_url
 app.include_router(files_router)
+from .kyc import r as kyc_router
+app.include_router(kyc_router)
 from .messaging import r as messaging_router
 app.include_router(messaging_router)
 from .search import r as search_router
