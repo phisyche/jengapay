@@ -91,7 +91,7 @@ window.JP_EXTRA = function (U) {
     const us = await API.adminUsers();
     return `<div class="page-head"><div><h1>People</h1><p>Create, edit, suspend and remove accounts.</p></div><button class="btn primary" data-act="newuser">New user</button></div>` +
       table(['Name', 'Email', 'Role', 'Country', 'Identity', 'Status', ''], us.map(u => [`<a href="#" class="link" data-act="uprofile" data-id="${u.id}"><b>${esc(u.name)}</b></a>${u.phone ? `<div class="muted small">${esc(u.phone)}</div>` : ''}`, esc(u.email), ROLE[u.role], esc(u.country || '-'), `<span class="chip ${u.kyc_status === 'verified' ? 'ok' : 'warn'}">${u.kyc_status}</span>`, u.disabled ? '<span class="chip bad">Suspended</span>' : '<span class="chip ok">Active</span>',
-        `<button class="btn sm" data-act="edituser" data-id="${u.id}">Edit</button> ${u.kyc_status !== 'verified' ? `<button class="btn sm" data-act="kyc" data-id="${u.id}">Verify ID</button> ` : ''}<button class="btn sm" data-act="togguser" data-id="${u.id}" data-d="${u.disabled ? 0 : 1}">${u.disabled ? 'Enable' : 'Suspend'}</button> <button class="btn sm danger" data-act="deluser" data-id="${u.id}">Delete</button>`]), 'No users');
+        `<button class="btn sm" data-act="edituser" data-id="${u.id}">Edit</button> ${u.kyc_status === 'unverified' ? `<button class="btn sm" data-act="kyc" data-id="${u.id}">Verify ID</button> ` : ''}<button class="btn sm" data-act="togguser" data-id="${u.id}" data-d="${u.disabled ? 0 : 1}">${u.disabled ? 'Enable' : 'Suspend'}</button> <button class="btn sm danger" data-act="deluser" data-id="${u.id}">Delete</button>`]), 'No users');
   };
   PAGES['a-vendors'] = async () => {
     const vs = await API.adminVendors();

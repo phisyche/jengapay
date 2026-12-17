@@ -128,6 +128,9 @@ def file_delete(fid: int, user: User = Depends(current_user), db: Session = Depe
     url = f"/files/{fid}"
     if db.scalar(select(Evidence.id).where(Evidence.url == url)) or db.scalar(select(Funding.id).where(Funding.proof_url == url)):
         raise svc.Err(409, "This file is attached to a record. Remove it there first.")
+    from .kyc import is_locked
+    if is_locked(db, fid):
+        raise svc.Err(409, "This file is part of an identity check and cannot be deleted.")
     db.delete(up)
     db.commit()
     return {"deleted": True}
