@@ -7,3 +7,9 @@ Decisions: Render over Vercel/Netlify (SSE, in-process hub); partner-licence rou
 Open: Daraja sandbox test, licensed partner, KYC provider, object storage.
 
 Phase 3b DONE: Daraja sandbox simulator (/sim/daraja, DARAJA_SIM=1) exercised by the real DarajaCollections client; admin M-Pesa transactions page + simulate paybill; global search (/search, press / or Ctrl+K); navbar wraps instead of overflowing. Daraja itself (Safaricom) still UNTESTED: needs real sandbox keys.
+
+Phase 4 DONE (2026-12-17..19): 2FA (TOTP, recovery codes, lockout) and KYC review flow (migrations 0003, 0004). Landing page/PWA/waitlist NOT built (agents hit the usage limit; dropped on request).
+Phase 5 DONE: invoices behind every payment (funding, payout, deposit, exchange) with attachable documents incl. KRA eTIMS reference; multi-currency wallet + exchange (ledger nets to zero per currency, treasury page); partner-store orders (voucher, signed store webhook, store-reported till transactions as system evidence, family receipts, release only after the store confirms, commission kept by us); project/milestone duration with overdue flags; migration 0005.
+Refactor: shared app/util.py (Err, guard, minor); batched summaries/milestone views (GET /projects 27->5 queries, project detail 25->10); startup backfill of invoices for older payments; fixed a Postgres-only FK failure when deleting files of a rejected KYC submission.
+Verified: 75 tests on SQLite and on Postgres 16; migrations 0001->0005 up/down on SQLite, fresh upgrade on Postgres.
+Still UNTESTED/assumed: no real store API or agreement exists (sim only); commission 2% is a placeholder; FX rates are placeholders; wallet deposits need a licensed bank account; Daraja against Safaricom.

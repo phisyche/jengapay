@@ -12,7 +12,6 @@ from sqlalchemy import DateTime, ForeignKey, Integer, String, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
 from . import services as svc
-from .config import settings
 from .db import Base, get_db
 from .models import Upload, User, utcnow
 from .security import current_user, require_admin

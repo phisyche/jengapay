@@ -6,18 +6,20 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from . import services as svc
+from datetime import timedelta
+from .util import minor
+from . import commerce, services as svc
 from .extra import r as extra_router
 from .mpesa import r as mpesa_router
 from .realtime import hub
 from .config import mid_rates, settings
 from . import migrate
-from .db import Base, SessionLocal, engine, ensure_columns, get_db
-from .models import AuditEvent, Evidence, Funding, Milestone, Payout, Project, ProjectMember, User, Vendor
-from .security import current_user, hash_password, make_token, require_admin, sign_webhook, verify_password, verify_webhook
+from .db import SessionLocal, get_db
+from .models import utcnow, AuditEvent, Evidence, Funding, Milestone, Payout, Project, ProjectMember, User, Vendor
+from .security import current_user, hash_password, make_token, require_admin, verify_webhook
 
 
 @asynccontextmanager
@@ -29,6 +31,9 @@ async def lifespan(app: FastAPI):
     hub.attach(asyncio.get_running_loop())
     migrate.run()  # fresh DB: Alembic; pre-Alembic DB: add missing parts, stamp; else upgrade
     with SessionLocal() as db:
+        commerce.backfill_invoices(db)
+        db.commit()
+    with SessionLocal() as db:
         if not db.scalar(select(User).where(User.email == settings.admin_email)):
             db.add(User(email=settings.admin_email, name="Admin", role="admin", kyc_status="verified",
                         password_hash=hash_password(settings.admin_password)))
@@ -37,6 +42,8 @@ async def lifespan(app: FastAPI):
         from .seed import seed_demo
         with SessionLocal() as db:
             seed_demo(db)
+            from .seed import seed_partners
+            seed_partners(db)
     from .messaging import loop as _msg_loop
     task = asyncio.create_task(_msg_loop()) if settings.messenger_loop else None
     yield
@@ -50,6 +57,7 @@ app.include_router(extra_router)
 app.include_router(mpesa_router)
 from .crud import r as crud_router
 app.include_router(crud_router)
+app.include_router(commerce.r)
 from .files import r as files_router, safe_url
 app.include_router(files_router)
 from .kyc import r as kyc_router
@@ -101,6 +109,7 @@ class ProjectIn(BaseModel):
     require_inspector: bool = False
     require_receipt: bool = False
     staged: bool = False
+    duration_days: int | None = Field(default=None, ge=1, le=1825)
 
 
 class VendorIn(BaseModel):
@@ -117,6 +126,7 @@ class MilestoneIn(BaseModel):
     title: str = Field(min_length=2, max_length=200)
     vendor_id: int
     amount_kes: float = Field(gt=0)
+    due_in_days: int | None = Field(default=None, ge=1, le=1825)
 
 
 class EvidenceIn(BaseModel):
@@ -154,18 +164,26 @@ class PayoutWebhook(BaseModel):
     reason: str | None = None
 
 
-def minor(x: float) -> int:
-    return round(x * 100)
-
-
 def user_out(u: User):
     return {"id": u.id, "email": u.email, "name": u.name, "role": u.role, "kyc_status": u.kyc_status, "phone": u.phone, "country": u.country}
 
 
+def ms_outs(db, ms: list[Milestone]) -> list[dict]:
+    """Milestone views with evidence/receipt counts and vendors fetched in 3 queries for the whole list."""
+    ids = [m.id for m in ms]
+    ev = {i: (n, rc) for i, n, rc in db.execute(select(Evidence.milestone_id, func.count(), func.sum(case((Evidence.kind.in_(("receipt", "delivery_note", "voucher")), 1), else_=0)))
+                                               .where(Evidence.milestone_id.in_(ids)).group_by(Evidence.milestone_id))} if ids else {}
+    vs = {v.id: v for v in db.scalars(select(Vendor).where(Vendor.id.in_({m.vendor_id for m in ms})))} if ms else {}
+    now = utcnow()
+    return [{"id": m.id, "title": m.title, "vendor_id": m.vendor_id, "vendor": vs[m.vendor_id].name if m.vendor_id in vs else None,
+             "vendor_category": vs[m.vendor_id].category if m.vendor_id in vs else None, "amount_kes": m.amount_minor / 100, "status": m.status,
+             "evidence_count": ev.get(m.id, (0, 0))[0], "attempt": m.attempt, "receipts": int(ev.get(m.id, (0, 0))[1] or 0),
+             "due_at": m.due_at and m.due_at.isoformat() + "Z", "paid_at": m.paid_at and m.paid_at.isoformat() + "Z",
+             "overdue": bool(m.due_at and m.due_at < now and m.status not in ("PAID", "PAYOUT_PENDING"))} for m in ms]
+
+
 def ms_out(db, m: Milestone):
-    v = db.get(Vendor, m.vendor_id)
-    return {"id": m.id, "title": m.title, "vendor_id": m.vendor_id, "vendor": v.name if v else None, "vendor_category": v.category if v else None,
-            "amount_kes": m.amount_minor / 100, "status": m.status, "evidence_count": svc.evidence_count(db, m.id), "attempt": m.attempt, "receipts": svc.receipt_count(db, m.id)}
+    return ms_outs(db, [m])[0]
 
 
 def quote_out(q):
@@ -279,6 +297,7 @@ def create_project(body: ProjectIn, user: User = Depends(current_user), db: Sess
                 require_receipt=body.require_receipt, staged=body.staged)
     db.add(p)
     db.flush()
+    commerce.set_duration(p, body.duration_days)
     db.add(ProjectMember(project_id=p.id, user_id=user.id, role="owner"))
     svc.audit(db, p.id, user.id, "project_created", name=p.name)
     db.commit()
@@ -288,7 +307,9 @@ def create_project(body: ProjectIn, user: User = Depends(current_user), db: Sess
 @app.get("/projects")
 def list_projects(user: User = Depends(current_user), db: Session = Depends(get_db)):
     q = select(Project) if user.role == "admin" else select(Project).join(ProjectMember, ProjectMember.project_id == Project.id).where(ProjectMember.user_id == user.id)
-    return [{"id": p.id, "name": p.name, "kind": p.kind, "county": p.county, **svc.summary(db, p)} for p in db.scalars(q)]
+    ps = db.scalars(q).all()
+    sums = svc.summaries(db, ps)
+    return [{"id": p.id, "name": p.name, "kind": p.kind, "county": p.county, **sums[p.id]} for p in ps]
 
 
 @app.get("/projects/{pid}")
@@ -296,7 +317,8 @@ def get_project(pid: int, user: User = Depends(current_user), db: Session = Depe
     p = svc.get_project(db, user, pid)
     ms = db.scalars(select(Milestone).where(Milestone.project_id == pid).order_by(Milestone.id)).all()
     return {"id": p.id, "name": p.name, "kind": p.kind, "county": p.county, "require_inspector": p.require_inspector, "require_receipt": p.require_receipt, "staged": p.staged,
-            "description": p.description, "owner": db.get(User, p.owner_id).name, "summary": svc.summary(db, p), "milestones": [ms_out(db, m) for m in ms], "my_role": svc.member_role(db, user, pid)}
+            "description": p.description, "owner": db.get(User, p.owner_id).name, "summary": svc.summary(db, p),
+            "timeline": commerce.timeline_info(p, bool(ms) and all(m.status == "PAID" for m in ms)), "milestones": ms_outs(db, ms), "my_role": svc.member_role(db, user, pid)}
 
 
 @app.post("/projects/{pid}/inspectors", status_code=201)
@@ -341,6 +363,8 @@ def fund(pid: int, body: dict, idempotency_key: str = Header(..., min_length=8, 
 def add_milestone(pid: int, body: MilestoneIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     p = svc.get_project(db, user, pid, ("owner",))
     m = svc.create_milestone(db, user, p, body.title, body.vendor_id, minor(body.amount_kes))
+    if body.due_in_days:
+        m.due_at = utcnow() + timedelta(days=body.due_in_days)
     db.commit()
     return ms_out(db, m)
 

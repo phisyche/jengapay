@@ -118,6 +118,7 @@ def readiness(admin: User = Depends(require_admin)):
         ("Real payout provider", s.payout_provider != "mock", "PAYOUT_PROVIDER=daraja after sandbox tests"),
         ("M-Pesa credentials present", bool(s.daraja_key and s.daraja_secret and s.mpesa_shortcode and s.mpesa_passkey), "Set the DARAJA_* and MPESA_* variables in Render"),
         ("Daraja simulator off", not s.daraja_sim, "Remove DARAJA_SIM and point DARAJA_BASE at Safaricom"),
+        ("Live partner-store APIs", s.partner_provider != "sim", "Sign store agreements, then add a partner adapter (PARTNER_PROVIDER)"),
         ("Real SMS provider", s.sms_provider != "mock", "SMS_PROVIDER=africastalking with AT_USERNAME and AT_API_KEY"),
         ("Error monitoring", bool(os.getenv("SENTRY_DSN")), "Set SENTRY_DSN"),
         ("Metrics protected", bool(os.getenv("METRICS_TOKEN")), "Set METRICS_TOKEN"),

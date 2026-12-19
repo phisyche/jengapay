@@ -1,4 +1,4 @@
-import hashlib, hmac, os, secrets
+import hashlib, hmac, os
 from datetime import datetime, timedelta, timezone
 import jwt
 from fastapi import Depends, HTTPException

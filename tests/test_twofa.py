@@ -1,6 +1,5 @@
 import time
 import pyotp
-import pytest
 from sqlalchemy import select
 from app.config import settings
 from app.db import SessionLocal

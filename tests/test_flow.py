@@ -147,7 +147,6 @@ def test_inspector_required_flow_and_roles(c, admin):
     assert c.req("POST", f"/milestones/{m['id']}/approve", t).status_code == 409  # not verified yet
     assert c.req("POST", f"/milestones/{m['id']}/verify", it).status_code == 404  # not on project
     me = c.req("GET", "/me", it).json()
-    import sqlalchemy as sa
     assert c.req("POST", f"/projects/{pid}/inspectors", t, json={"email": me["email"]}).status_code == 201
     assert c.req("POST", f"/milestones/{m['id']}/verify", t).status_code == 403  # owner cannot self-verify
     assert c.req("POST", f"/milestones/{m['id']}/verify", it).status_code == 200

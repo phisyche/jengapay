@@ -3,16 +3,14 @@ from datetime import timedelta
 from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from . import ledger
+from . import commerce, ledger
 from .config import mid_rates, settings
-from .models import (AuditEvent, Evidence, Funding, FxQuote, Milestone, Notification, Payout, Project, ProjectMember, UnmatchedPayment, User, Vendor, utcnow)
+from .models import (AuditEvent, Evidence, Funding, FxQuote, LedgerEntry, Milestone, Notification, Payout, Project, ProjectMember, UnmatchedPayment, User, Vendor, utcnow)
 from .realtime import queue_event
 from .providers import METHODS, MPESA, ProviderError, collections, funding_provider, normalize_msisdn, payout_provider
 
 
-class Err(Exception):
-    def __init__(self, status: int, msg: str):
-        self.status, self.msg = status, msg
+from .util import Err  # noqa: F401  (re-exported: callers use svc.Err)
 
 
 def kes(minor: int) -> str:
@@ -196,6 +194,7 @@ def confirm_funding(db: Session, provider_ref: str, ok: bool, amount_minor: int 
         f.payer_phone = phone[:70]
     ledger.post(db, "funding", "funding", f.id, [("clearing:funding", -f.gross_kes), (ledger.escrow(f.project_id), f.net_kes),
                                                   ("revenue:fees", f.fee_kes)], memo=f"{f.source_ccy} {f.source_minor/100:.2f}")
+    commerce.issue_funding_invoice(db, f)
     audit(db, f.project_id, None, "funding_succeeded", funding_id=f.id, net_kes=f.net_kes)
     proj = db.get(Project, f.project_id)
     notify(db, members(db, f.project_id), "funding", "Funds received", f"{kes(f.net_kes)} is now held in escrow for {proj.name}.", f.project_id)
@@ -274,6 +273,7 @@ def approve_milestone(db: Session, user: User, p: Project, m: Milestone) -> Payo
         raise Err(409, "Evidence required before release")
     if p.require_receipt and receipt_count(db, m.id) < 1:
         raise Err(409, "This project needs a receipt or delivery note before release")
+    commerce.check_release(db, m)
     if p.staged:
         prev = db.scalar(select(Milestone).where(Milestone.project_id == p.id, Milestone.id < m.id, Milestone.status != "PAID").order_by(Milestone.id))
         if prev:
@@ -288,10 +288,13 @@ def _open_payout(db: Session, user: User, p: Project, m: Milestone) -> Payout:
     if ledger.balance(db, ledger.escrow(p.id)) < m.amount_minor:
         raise Err(409, "Insufficient escrow balance; fund the project first")
     m.attempt += 1
-    po = Payout(milestone_id=m.id, vendor_id=vendor.id, amount_minor=m.amount_minor, idempotency_key=f"m{m.id}-a{m.attempt}")
+    comm = m.amount_minor * (vendor.commission_bps or 0) // 10_000   # our cut, kept out of what the merchant receives
+    po = Payout(milestone_id=m.id, vendor_id=vendor.id, amount_minor=m.amount_minor - comm, commission_minor=comm, idempotency_key=f"m{m.id}-a{m.attempt}")
     db.add(po)
     db.flush()
-    ledger.post(db, "payout_hold", "payout", po.id, [(ledger.escrow(p.id), -m.amount_minor), ("clearing:payout_pending", m.amount_minor)])
+    ledger.post(db, "payout_hold", "payout", po.id, [(ledger.escrow(p.id), -m.amount_minor), ("clearing:payout_pending", po.amount_minor)]
+                + ([("revenue:commission", comm)] if comm else []))
+    commerce.issue_payout_invoice(db, p, m, vendor, po)
     m.status, m.approved_by = "PAYOUT_PENDING", user.id
     audit(db, p.id, user.id, "payout_created", milestone_id=m.id, payout_id=po.id, amount=m.amount_minor)
     notify(db, [vendor.user_id], "payout", "Payment approved", f"{kes(m.amount_minor)} for {m.title} is on its way.", p.id)
@@ -343,13 +346,16 @@ def settle_payout(db: Session, po: Payout, ok: bool, provider_ref: str | None, r
     if ok:
         po.status = "succeeded"
         ledger.post(db, "payout_settle", "payout", po.id, [("clearing:payout_pending", -po.amount_minor), ("clearing:payout_settled", po.amount_minor)])
-        m.status = "PAID"
+        m.status, m.paid_at = "PAID", utcnow()
+        commerce.mark_paid(db, "payout", po.id, "payout")
         audit(db, pid, None, "payout_succeeded", milestone_id=m.id, payout_id=po.id)
         v = db.get(Vendor, po.vendor_id)
         notify(db, members(db, pid) | {v.user_id}, "payout", "Payment delivered", f"{kes(po.amount_minor)} reached {v.name} for {m.title}.", pid)
     else:
         po.status, po.failure_reason = "failed", reason
-        ledger.post(db, "payout_reverse", "payout", po.id, [("clearing:payout_pending", -po.amount_minor), (ledger.escrow(pid), po.amount_minor)])
+        ledger.post(db, "payout_reverse", "payout", po.id, [("clearing:payout_pending", -po.amount_minor), (ledger.escrow(pid), po.amount_minor + po.commission_minor)]
+                    + ([("revenue:commission", -po.commission_minor)] if po.commission_minor else []))
+        commerce.void_invoice(db, "payout", po.id, "payout")
         m.status = "PAYOUT_FAILED"
         audit(db, pid, None, "payout_failed", milestone_id=m.id, payout_id=po.id, reason=reason)
         notify(db, members(db, pid, ("owner",)), "payout", "Payout failed", f"{m.title}: funds returned to escrow. You can retry.", pid)
@@ -357,24 +363,38 @@ def settle_payout(db: Session, po: Payout, ok: bool, provider_ref: str | None, r
 
 
 # ---------- reporting ----------
+def summaries(db: Session, projects: list[Project]) -> dict[int, dict]:
+    """Project money summaries in 3 queries for any number of projects."""
+    ids = [p.id for p in projects]
+    if not ids:
+        return {}
+    by: dict[tuple[int, str], int] = {}
+    alloc: dict[int, int] = {}
+    for pid, status, amt in db.execute(select(Milestone.project_id, Milestone.status, func.sum(Milestone.amount_minor)).where(Milestone.project_id.in_(ids)).group_by(Milestone.project_id, Milestone.status)):
+        by[(pid, status)] = int(amt)
+        alloc[pid] = alloc.get(pid, 0) + int(amt)
+    funded = {pid: int(v) for pid, v in db.execute(select(Funding.project_id, func.sum(Funding.net_kes)).where(Funding.project_id.in_(ids), Funding.status == "succeeded").group_by(Funding.project_id))}
+    esc = {a: int(v) for a, v in db.execute(select(LedgerEntry.account, func.sum(LedgerEntry.amount_minor)).where(LedgerEntry.account.in_([ledger.escrow(i) for i in ids])).group_by(LedgerEntry.account))}
+    out = {}
+    for p in projects:
+        paid = by.get((p.id, "PAID"), 0)
+        out[p.id] = {"budget_kes": p.budget_minor / 100, "funded_kes": funded.get(p.id, 0) / 100, "allocated_kes": alloc.get(p.id, 0) / 100, "released_kes": paid / 100,
+                     "in_flight_kes": by.get((p.id, "PAYOUT_PENDING"), 0) / 100, "escrow_kes": esc.get(ledger.escrow(p.id), 0) / 100,
+                     "progress_pct": round(100 * paid / p.budget_minor, 1) if p.budget_minor else 0}
+    return out
+
+
 def summary(db: Session, p: Project) -> dict:
-    def s(status):
-        return db.scalar(select(func.coalesce(func.sum(Milestone.amount_minor), 0)).where(Milestone.project_id == p.id, Milestone.status == status)) or 0
-    funded = db.scalar(select(func.coalesce(func.sum(Funding.net_kes), 0)).where(Funding.project_id == p.id, Funding.status == "succeeded")) or 0
-    paid, in_flight, alloc = s("PAID"), s("PAYOUT_PENDING"), allocated(db, p.id)
-    return {"budget_kes": p.budget_minor / 100, "funded_kes": funded / 100, "allocated_kes": alloc / 100,
-            "released_kes": paid / 100, "in_flight_kes": in_flight / 100,
-            "escrow_kes": ledger.balance(db, ledger.escrow(p.id)) / 100,
-            "progress_pct": round(100 * paid / p.budget_minor, 1) if p.budget_minor else 0}
+    return summaries(db, [p])[p.id]
 
 
 def reconcile(db: Session) -> dict:
     issues = []
-    if ledger.total(db) != 0:
-        issues.append({"type": "ledger_unbalanced", "sum": ledger.total(db)})
+    for ccy, v in ledger.unbalanced(db).items():
+        issues.append({"type": "ledger_unbalanced", "currency": ccy, "sum": v})
     for p in db.scalars(select(Project)):
         funded = db.scalar(select(func.coalesce(func.sum(Funding.net_kes), 0)).where(Funding.project_id == p.id, Funding.status == "succeeded")) or 0
-        out = db.scalar(select(func.coalesce(func.sum(Payout.amount_minor), 0)).join(Milestone, Milestone.id == Payout.milestone_id)
+        out = db.scalar(select(func.coalesce(func.sum(Payout.amount_minor + Payout.commission_minor), 0)).join(Milestone, Milestone.id == Payout.milestone_id)
                         .where(Milestone.project_id == p.id, Payout.status.in_(("pending", "succeeded")))) or 0
         bal = ledger.balance(db, ledger.escrow(p.id))
         if bal != funded - out:

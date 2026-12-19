@@ -26,6 +26,7 @@ class Settings:
     at_username = os.getenv("AT_USERNAME", "")
     at_api_key = os.getenv("AT_API_KEY", "")
     at_sender = os.getenv("AT_SENDER", "")
+    partner_provider = os.getenv("PARTNER_PROVIDER", "sim")  # sim | (real adapters are added per signed agreement)
     messenger_loop = os.getenv("MESSENGER_LOOP", "1") == "1"
     quote_ttl_seconds = int(os.getenv("QUOTE_TTL_SECONDS", "900"))
 

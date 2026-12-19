@@ -49,6 +49,8 @@ class Vendor(Base):
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|verified|suspended
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    commission_bps: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # our cut of each payout to this merchant (ASSUMED, set per agreement)
+    partner_slug: Mapped[str | None] = mapped_column(String(30), nullable=True, unique=True)  # set once an API partnership exists
 
 
 class Project(Base):
@@ -65,6 +67,8 @@ class Project(Base):
     staged: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")  # tranches must be released in order
     status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    duration_days: Mapped[int | None] = mapped_column(Integer, nullable=True)   # planned length; start = created_at
+    due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class ProjectMember(Base):
@@ -90,6 +94,8 @@ class Milestone(Base):
     attempt: Mapped[int] = mapped_column(Integer, default=0)
     pay_ref: Mapped[str | None] = mapped_column(String(60), nullable=True)  # per-payment account ref, e.g. a student admission number
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    due_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Evidence(Base):
@@ -172,6 +178,7 @@ class Payout(Base):
     status: Mapped[str] = mapped_column(String(12), default="pending")  # pending|succeeded|failed
     provider_ref: Mapped[str | None] = mapped_column(String(80), unique=True, nullable=True)
     failure_reason: Mapped[str | None] = mapped_column(String(300), nullable=True)
+    commission_minor: Mapped[int] = mapped_column(BigInteger, default=0, server_default="0")  # kept by us; amount_minor is what the merchant receives
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
@@ -191,7 +198,8 @@ class LedgerEntry(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     txn_id: Mapped[int] = mapped_column(ForeignKey("ledger_txns.id"), index=True)
     account: Mapped[str] = mapped_column(String(60), index=True)
-    amount_minor: Mapped[int] = mapped_column(BigInteger)  # signed; txn entries sum to 0
+    amount_minor: Mapped[int] = mapped_column(BigInteger)  # signed; txn entries sum to 0 PER CURRENCY
+    currency: Mapped[str] = mapped_column(String(3), default="KES", server_default="KES")
 
 
 class AuditEvent(Base):
@@ -241,3 +249,85 @@ class Message(Base):
     error: Mapped[str | None] = mapped_column(String(200), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class WalletTxn(Base):
+    """Customer multi-currency wallet activity. Balances live in the ledger (wallet:<user>:<ccy>)."""
+    __tablename__ = "wallet_txns"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(10))  # deposit|convert|fund
+    status: Mapped[str] = mapped_column(String(10), default="completed")  # pending|completed|rejected
+    ccy: Mapped[str] = mapped_column(String(3))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    to_ccy: Mapped[str | None] = mapped_column(String(3), nullable=True)
+    to_minor: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    rate_ppm: Mapped[int | None] = mapped_column(BigInteger, nullable=True)   # units of to_ccy per 1 ccy, x1e6, customer rate
+    mid_ppm: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(40), unique=True, nullable=True)
+    note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class Invoice(Base):
+    """Every money movement is backed by one. System-generated; vendors and users can attach supporting documents."""
+    __tablename__ = "invoices"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    number: Mapped[str] = mapped_column(String(24), unique=True)
+    kind: Mapped[str] = mapped_column(String(12), index=True)  # funding|payout|deposit|exchange
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)  # bill-to
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id"), index=True, nullable=True)
+    milestone_id: Mapped[int | None] = mapped_column(ForeignKey("milestones.id"), index=True, nullable=True)
+    vendor_id: Mapped[int | None] = mapped_column(ForeignKey("vendors.id"), nullable=True)
+    ref_type: Mapped[str] = mapped_column(String(12))
+    ref_id: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(String(3))
+    subtotal_minor: Mapped[int] = mapped_column(BigInteger)
+    fee_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    total_minor: Mapped[int] = mapped_column(BigInteger)
+    lines: Mapped[str] = mapped_column(Text)  # JSON [{desc, amount_minor}]
+    status: Mapped[str] = mapped_column(String(8), default="issued")  # issued|paid|void
+    issued_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    __table_args__ = (UniqueConstraint("ref_type", "ref_id", "kind"),)
+
+
+class InvoiceDoc(Base):
+    __tablename__ = "invoice_docs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id"), index=True)
+    url: Mapped[str] = mapped_column(String(500))   # safe_url(): https or /files/<id>
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(16), default="other")  # vendor_invoice|receipt|delivery_note|etims|other
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PartnerOrder(Base):
+    """What the partner store confirmed to us for one shopping order (voucher issued, till spend reported)."""
+    __tablename__ = "partner_orders"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    vendor_id: Mapped[int] = mapped_column(ForeignKey("vendors.id"), index=True)
+    milestone_id: Mapped[int] = mapped_column(ForeignKey("milestones.id"), unique=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id"), index=True)
+    external_ref: Mapped[str] = mapped_column(String(60), unique=True)
+    voucher_code: Mapped[str] = mapped_column(String(40))
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    spent_minor: Mapped[int] = mapped_column(BigInteger, default=0)
+    recipient_name: Mapped[str] = mapped_column(String(100))
+    recipient_phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    status: Mapped[str] = mapped_column(String(12), default="issued")  # issued|partial|redeemed
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)  # set once escrow covers the order; voucher is then valid
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class PartnerTxn(Base):
+    __tablename__ = "partner_txns"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("partner_orders.id"), index=True)
+    txn_ref: Mapped[str] = mapped_column(String(60), unique=True)   # the store's till receipt number; idempotency key
+    amount_minor: Mapped[int] = mapped_column(BigInteger)
+    items: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON from the store
+    branch: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

@@ -1,10 +1,10 @@
 """Demo data. Idempotent: does nothing if the demo users already exist."""
 from datetime import timedelta
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from . import services as svc
 from .config import settings
-from .models import Funding, Milestone, Payout, Project, ProjectMember, User, Vendor, utcnow
+from .models import Project, ProjectMember, User, Vendor, utcnow
 from .security import hash_password
 
 D = "@demo.jengapay"
@@ -202,4 +202,30 @@ def seed_shop(db: Session):
     svc.confirm_funding(db, f.provider_ref, True, f.source_minor, "KES", receipt="SEEDVOUCH1")
     create_order(OrderIn(type="school_fees", vendor_id=school.id, amount_kes=45_000, recipient_name="Amani Njoroge", student_name="Amani Njoroge",
                          admission_no="ADM-4411", term="Term 1 2027"), wanjiru, db)
+    db.commit()
+
+
+def seed_partners(db: Session):
+    """Idempotent: partner-store config (commission is an ASSUMED 2%; real terms come from each agreement), Quickmart, and demo wallets."""
+    from . import commerce
+    from .models import WalletTxn
+    pw = hash_password(settings.demo_password)
+    if not db.scalar(select(User).where(User.email == "quickmart" + D)):
+        u = User(email="quickmart" + D, name="Quickmart (demo)", role="vendor", country="KE", kyc_status="verified", password_hash=pw)
+        db.add(u)
+        db.flush()
+        db.add(Vendor(name="Quickmart (demo)", category="Supermarket", payout_type="till", payout_account="5200150", kra_pin="P051000008H", county="Nairobi", user_id=u.id, status="verified"))
+        db.flush()
+    for name, slug in (("Naivas (demo)", "naivas"), ("Kanini Haraka (demo)", "kanini-haraka"), ("Quickmart (demo)", "quickmart")):
+        v = db.scalar(select(Vendor).where(Vendor.name == name))
+        if v and not v.partner_slug:
+            v.partner_slug, v.commission_bps = slug, 200
+    for email, ccy, amt in (("wanjiru", "USD", 500_00), ("wanjiru", "AED", 1_500_00)):
+        u = db.scalar(select(User).where(User.email == email + D))
+        if u and not db.scalar(select(WalletTxn.id).where(WalletTxn.user_id == u.id, WalletTxn.kind == "deposit", WalletTxn.ccy == ccy)):
+            tx = WalletTxn(user_id=u.id, kind="deposit", status="pending", ccy=ccy, amount_minor=amt)
+            db.add(tx)
+            db.flush()
+            tx.reference = f"JPW{tx.id}"
+            commerce.complete_deposit(db, tx)
     db.commit()

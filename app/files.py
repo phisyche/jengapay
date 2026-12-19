@@ -8,14 +8,14 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from . import services as svc
 from .config import settings
 from .db import get_db
 from .models import Evidence, Funding, Milestone, Payout, Project, ProjectMember, Upload, User, Vendor
-from .security import current_user, require_admin
+from .security import current_user
 
 r = APIRouter()
 MAX_BYTES = 5 * 1024 * 1024
@@ -131,6 +131,9 @@ def file_delete(fid: int, user: User = Depends(current_user), db: Session = Depe
     from .kyc import is_locked
     if is_locked(db, fid):
         raise svc.Err(409, "This file is part of an identity check and cannot be deleted.")
+    from .kyc import KycSubmission
+    # a rejected submission only holds these files by foreign key (Postgres enforces it): drop that row so the photos really go
+    db.execute(delete(KycSubmission).where(KycSubmission.status == "rejected", (KycSubmission.front_upload_id == fid) | (KycSubmission.back_upload_id == fid) | (KycSubmission.selfie_upload_id == fid)))
     db.delete(up)
     db.commit()
     return {"deleted": True}
@@ -225,7 +228,8 @@ def analytics(user: User = Depends(current_user), db: Session = Depends(get_db))
     else:
         ids = [pm.project_id for pm in db.scalars(select(ProjectMember).where(ProjectMember.user_id == user.id))]
         ps = db.scalars(select(Project).where(Project.id.in_(ids or [0]))).all()
-        sums = [(p, svc.summary(db, p)) for p in ps]
+        sm = svc.summaries(db, ps)
+        sums = [(p, sm[p.id]) for p in ps]
         if sums:
             bar("Funded vs released per project", [p.name[:20] for p, _ in sums], [s["funded_kes"] for _, s in sums])
             bar("Released to vendors", [p.name[:20] for p, _ in sums], [s["released_kes"] for _, s in sums])

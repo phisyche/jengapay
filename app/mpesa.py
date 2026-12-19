@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from . import services as svc
 from .config import settings
 from .db import get_db
-from .models import Funding, Payout, Project, UnmatchedPayment, User, Vendor
+from .models import Funding, Payout, UnmatchedPayment, User, Vendor
 from .providers import collections
 from .security import require_admin
 

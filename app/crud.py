@@ -6,27 +6,14 @@ from .files import safe_url
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from . import services as svc
+from . import commerce, services as svc
+from .util import guard as _guard, minor
 from .db import get_db
 from .models import (AuditEvent, Evidence, Funding, Milestone, Notification, Payout, Project, ProjectMember, User, Vendor)
 from .security import current_user, hash_password, require_admin, verify_password
 
 r = APIRouter()
 ROLES = "^(diaspora|family|vendor|inspector|admin)$"
-minor = lambda kes: int(round(kes * 100))
-
-
-def _guard(fn):
-    """Map service errors to HTTP errors."""
-    from functools import wraps
-
-    @wraps(fn)
-    def w(*a, **k):
-        try:
-            return fn(*a, **k)
-        except svc.Err as e:
-            raise HTTPException(e.status, e.msg)
-    return w
 
 
 # ===================== profile (every role) =====================
@@ -276,6 +263,7 @@ class ProjectPatch(BaseModel):
     require_inspector: bool | None = None
     require_receipt: bool | None = None
     staged: bool | None = None
+    duration_days: int | None = Field(default=None, ge=1, le=1825)
     status: str | None = Field(default=None, pattern="^(active|archived)$")
 
 
@@ -289,6 +277,8 @@ def update_project(pid: int, body: ProjectPatch, user: User = Depends(current_us
         if new < svc.allocated(db, pid):
             raise svc.Err(422, "Budget cannot be lower than the milestones already planned")
         p.budget_minor = new
+    if "duration_days" in d:
+        commerce.set_duration(p, d.pop("duration_days"))
     for k, v in d.items():
         setattr(p, k, v)
     svc.audit(db, pid, user.id, "project_updated", fields=sorted(body.model_dump(exclude_none=True)))
@@ -320,12 +310,11 @@ def delete_project(pid: int, user: User = Depends(current_user), db: Session = D
 
 @r.get("/admin/projects")
 def admin_projects(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
-    out = []
-    for p in db.scalars(select(Project).order_by(Project.id.desc())):
-        s = svc.summary(db, p)
-        out.append({"id": p.id, "name": p.name, "kind": p.kind, "status": p.status, "owner": db.get(User, p.owner_id).name,
-                    "budget_kes": p.budget_minor / 100, "funded_kes": s["funded_kes"], "released_kes": s["released_kes"]})
-    return out
+    ps = db.scalars(select(Project).order_by(Project.id.desc())).all()
+    sums = svc.summaries(db, ps)
+    owners = {u.id: u.name for u in db.scalars(select(User).where(User.id.in_({p.owner_id for p in ps})))} if ps else {}
+    return [{"id": p.id, "name": p.name, "kind": p.kind, "status": p.status, "owner": owners.get(p.owner_id), "budget_kes": p.budget_minor / 100,
+             "funded_kes": sums[p.id]["funded_kes"], "released_kes": sums[p.id]["released_kes"]} for p in ps]
 
 
 # ===================== milestones & evidence =====================
