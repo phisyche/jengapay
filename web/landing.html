@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JengaPay: pay for what you're building in Kenya, from anywhere</title>
+<meta name="description" content="Pay for construction, farms, school fees and family shopping in Kenya from abroad. Your money waits in escrow until someone on the ground shows proof. Pre-launch; join the waitlist.">
+<meta property="og:title" content="JengaPay: build back home without being there"><meta property="og:description" content="Escrow, proof and an invoice for every payment. Join the waitlist."><meta property="og:type" content="website">
+<meta name="theme-color" content="#0f7a4d"><link rel="icon" href="/app/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<link rel="stylesheet" href="/app/landing.css"></head>
+<body>
+<div class="banner" data-i="banner">Pre-launch. The demo uses play money, and nothing here moves real funds.</div>
+<header class="top"><a class="brand" href="/" aria-label="JengaPay home"><img src="/app/icon.svg" width="28" height="28" alt=""><span>JengaPay</span></a>
+<nav aria-label="Main"><a href="#how" data-i="nav_how">How it works</a><a href="#price" data-i="nav_price">Pricing</a><a href="#faq" data-i="nav_faq">Questions</a></nav>
+<div class="tools"><div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="sw" aria-pressed="false">SW</button></div><a class="signin" href="/app/" data-i="signin">Sign in</a></div></header>
+
+<main>
+<section class="hero"><div class="hero-text">
+<h1 data-i="h1">Build back home without being there.</h1>
+<p class="lede" data-i="lede">Pay for construction, farms, school fees and family shopping in Kenya. Your money waits in escrow until someone on the ground shows proof.</p>
+<div class="cta"><a class="btn solid" href="#join" data-i="cta_join">Join the waitlist</a><a class="btn line" href="/app/" data-i="cta_demo">Try the demo</a></div></div>
+
+<figure class="sheet" aria-label="Interactive example of a staged house build">
+<figcaption><span class="sheet-t" data-i="ex_title">Example project</span><b>Kamau residence, Kiambu</b><span class="sheet-s" data-i="ex_sub">House build in 4 stages</span></figcaption>
+<ol id="stages"></ol>
+<div class="totals"><div><span data-i="held">Held in escrow</span><b id="t-held">KES 0</b></div><div><span data-i="rel">Released</span><b id="t-rel">KES 0</b></div></div>
+<div class="meter" aria-hidden="true"><i id="meter"></i></div>
+<button type="button" class="btn solid wide" id="step"></button>
+<p class="sr" id="live" aria-live="polite"></p>
+</figure></section>
+
+<section class="uses" aria-labelledby="uses-h"><h2 id="uses-h" data-i="uses_h">What you can pay for</h2>
+<dl>
+<div><dt data-i="u1">House and construction</dt><dd data-i="u1d">Pay the contractor stage by stage, against photos and receipts.</dd></div>
+<div><dt data-i="u2">Business start-up</dt><dd data-i="u2d">Stock, equipment and fit-out, released as each is delivered.</dd></div>
+<div><dt data-i="u3">Farming</dt><dd data-i="u3d">Seed, fertiliser and labour in tranches tied to each stage of the season.</dd></div>
+<div><dt data-i="u4">School fees</dt><dd data-i="u4d">Paid to the school against the student's admission number.</dd></div>
+<div><dt data-i="u5">Groceries for family</dt><dd data-i="u5d">A supermarket voucher your family spends at the till.</dd></div>
+</dl></section>
+
+<section id="how" class="how"><h2 data-i="how_h">How it works</h2>
+<ol class="steps">
+<li><b data-i="s1">You fund the project</b><p data-i="s1d">Pay in dirhams, riyals, dollars, pounds or shillings.</p></li>
+<li><b data-i="s2">We hold it in escrow</b><p data-i="s2d">Nobody can spend it yet, including us.</p></li>
+<li><b data-i="s3">Kenya shows proof</b><p data-i="s3d">Photos, receipts, delivery notes, or the store's own record.</p></li>
+<li><b data-i="s4">You release payment</b><p data-i="s4d">The merchant is paid by M-Pesa or bank, and you get an invoice.</p></li>
+</ol></section>
+
+<section id="price" class="calc" aria-labelledby="calc-h"><div class="calc-in">
+<div><h2 id="calc-h" data-i="calc_h">See what your family receives</h2><p class="calc-p" data-i="calc_p">The same numbers we use when you pay. No hidden margin: our cut is the fee and a small step off the mid-market rate.</p></div>
+<form id="calc" class="calc-f">
+<label><span data-i="c_send">You send</span><span class="amt"><select id="c-ccy" aria-label="Currency"></select><input id="c-amt" type="number" min="1" step="1" value="2000" inputmode="decimal"></span></label>
+<label><span data-i="c_pay">Pay by</span><select id="c-method"><option value="bank" data-i="c_bank">Bank transfer</option><option value="card" data-i="c_card">Card</option></select></label>
+<output class="recv" aria-live="polite"><span data-i="c_recv">Your family receives</span><b id="c-out">KES -</b></output>
+<dl class="rows"><div><dt data-i="c_mid">Mid-market rate</dt><dd id="c-mid">-</dd></div><div><dt data-i="c_our">Our rate</dt><dd id="c-our">-</dd></div><div><dt data-i="c_fee">Fee</dt><dd id="c-fee">-</dd></div><div><dt data-i="c_tot">Total cost</dt><dd id="c-tot">-</dd></div></dl>
+<div class="cmp" aria-hidden="true"><i id="c-bar"></i><b id="c-avg"></b></div>
+<p class="fine" id="c-note" data-i="c_note">Indicative only. The exact quote is shown before you pay.</p>
+</form></div></section>
+
+<section class="stores"><div><h2 data-i="st_h">Shopping for family, with receipts</h2>
+<p data-i="st_p">Send a supermarket voucher. Your family shops, the store reports each purchase to us, and your family uploads the receipt. We pay the store only when the records agree.</p>
+<p class="note" data-i="st_n">This works in the demo with sample stores. No store has signed with us yet.</p></div></section>
+
+<section class="trust"><div class="cols"><div><h2 data-i="tr_h">What keeps your money safe</h2>
+<ul><li data-i="tr1">A separate escrow balance for every project.</li><li data-i="tr2">Proof before payment, and you decide when to release.</li><li data-i="tr3">An invoice for every payment, with documents attached.</li><li data-i="tr4">Two-step sign-in and ID checks.</li></ul></div>
+<div class="honest"><h2 data-i="ho_h">What is not done yet</h2><ul><li data-i="ho1">We are not licensed yet. A real pilot will run through a licensed partner, and we will tell you who.</li><li data-i="ho2">No real money moves today.</li><li data-i="ho3">Exchange rates and fees are examples until launch.</li></ul></div></div></section>
+
+<section id="faq" class="faq"><h2 data-i="faq_h">Questions</h2>
+<details><summary data-i="q1">Is JengaPay licensed?</summary><p data-i="a1">Not yet. Today it is a working demo with play money. Before real money moves we will operate through a licensed partner.</p></details>
+<details><summary data-i="q2">Who can see my project?</summary><p data-i="a2">You, the people you invite (such as a family member who uploads receipts), the merchants you pay, and our admins for support and fraud checks.</p></details>
+<details><summary data-i="q3">What if the contractor does not deliver?</summary><p data-i="a3">Money for a stage you have not approved is not paid out. You can reject the proof and ask for more.</p></details>
+<details><summary data-i="q4">Which currencies and payment methods?</summary><p data-i="a4">Dirhams, riyals, dollars and shillings in the demo, by bank transfer or card. People already in Kenya can pay by M-Pesa. Cards are simulated for now.</p></details>
+<details><summary data-i="q5">What does it cost?</summary><p data-i="a5">A small fee plus a small step off the mid-market exchange rate. Both are shown before you pay; the calculator above uses the current numbers.</p></details>
+<details><summary data-i="q6">What happens to my data?</summary><p data-i="a6">We keep what we need to run payments and check identity. The privacy notice linked below is a draft and will be reviewed by a lawyer before launch.</p></details>
+</section>
+
+<section id="join" class="join"><div class="join-in"><div><h2 data-i="w_h">Get early access</h2><p data-i="w_p">Tell us where you live and what you want to pay for. We write once, when the pilot opens.</p></div>
+<form id="wl" novalidate><label><span data-i="w_name">Your name</span><input name="name" autocomplete="name" required minlength="2" maxlength="100"></label>
+<label><span data-i="w_email">Email</span><input name="email" type="email" autocomplete="email" required maxlength="255"></label>
+<label><span data-i="w_ctry">Where do you live?</span><select name="country" required></select></label>
+<label><span data-i="w_int">What do you want to pay for?</span><select name="interest" required><option value="house" data-i="u1">House and construction</option><option value="business" data-i="u2">Business start-up</option><option value="farm" data-i="u3">Farming</option><option value="school" data-i="u4">School fees</option><option value="family" data-i="u5">Groceries for family</option><option value="other" data-i="w_oth">Something else</option></select></label>
+<input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+<button class="btn solid wide" type="submit" data-i="cta_join">Join the waitlist</button>
+<p class="fine" id="w-msg" role="status"></p><p class="fine"><span data-i="w_c">By joining you accept the draft</span> <a href="/privacy" data-i="w_pn">privacy notice</a>.</p></form></div></section>
+</main>
+<footer><span data-i="foot">Built in Thika, Kenya.</span><span><a href="/privacy" data-i="priv">Privacy (draft)</a><a href="/terms" data-i="terms">Terms (draft)</a><a href="/app/" data-i="signin">Sign in</a></span></footer>
+<script src="/app/landing.js"></script></body></html>

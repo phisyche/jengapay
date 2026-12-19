@@ -331,3 +331,14 @@ class PartnerTxn(Base):
     items: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON from the store
     branch: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class WaitlistEntry(Base):
+    __tablename__ = "waitlist"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(255), unique=True)   # stored lower-case
+    name: Mapped[str] = mapped_column(String(100))
+    country: Mapped[str] = mapped_column(String(40))
+    interest: Mapped[str] = mapped_column(String(20))
+    lang: Mapped[str] = mapped_column(String(2), default="en")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

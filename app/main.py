@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import timedelta
 from .util import minor
-from . import commerce, services as svc
+from . import commerce, public, services as svc
 from .extra import r as extra_router
 from .mpesa import r as mpesa_router
 from .realtime import hub
@@ -58,6 +58,7 @@ app.include_router(mpesa_router)
 from .crud import r as crud_router
 app.include_router(crud_router)
 app.include_router(commerce.r)
+app.include_router(public.r)
 from .files import r as files_router, safe_url
 app.include_router(files_router)
 from .kyc import r as kyc_router
@@ -495,6 +496,3 @@ WEB = Path(__file__).resolve().parent.parent / "web"
 if WEB.exists():
     app.mount("/app", StaticFiles(directory=WEB, html=True), name="web")
 
-    @app.get("/", include_in_schema=False)
-    def root():
-        return FileResponse(WEB / "index.html")
