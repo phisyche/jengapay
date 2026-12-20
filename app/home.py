@@ -1,6 +1,6 @@
 """One call that powers the sender's Home screen: totals, projects, things waiting on them, trends."""
 from collections import defaultdict
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
