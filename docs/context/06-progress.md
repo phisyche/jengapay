@@ -13,3 +13,9 @@ Phase 5 DONE: invoices behind every payment (funding, payout, deposit, exchange)
 Refactor: shared app/util.py (Err, guard, minor); batched summaries/milestone views (GET /projects 27->5 queries, project detail 25->10); startup backfill of invoices for older payments; fixed a Postgres-only FK failure when deleting files of a rejected KYC submission.
 Verified: 75 tests on SQLite and on Postgres 16; migrations 0001->0005 up/down on SQLite, fresh upgrade on Postgres.
 Still UNTESTED/assumed: no real store API or agreement exists (sim only); commission 2% is a placeholder; FX rates are placeholders; wallet deposits need a licensed bank account; Daraja against Safaricom.
+
+## 2026-12-20: landing page, live FX, pricing
+- Public landing page (EN/SW, waitlist, draft legal pages), redesigned with a vibrant fintech look and more general wording.
+- Live FX feed (open.er-api.com, daily, attribution shown). Verified on Render: 6 rows fetched at first startup. Rates older than 72 h stop FX quotes; admin can set a rate by hand.
+- Pricing is editable in Admin > Treasury > Pricing. Defaults are assumptions to be checked against real processor and store contracts: spread 0.70%, bank 0.75%, M-Pesa 0.90%, card 3.50%, wallet 0.50%, partner commission 2.5%.
+- Live DB at migration 0007.
