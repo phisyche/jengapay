@@ -282,3 +282,7 @@ main.wrap{padding-top:28px}
 .ms{padding-left:14px}
 .acc-chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start}
 @media(max-width:700px){.hm-kpi{grid-template-columns:1fr 1fr!important}.hm-act{flex-wrap:wrap}.hm-act .grow{flex-basis:calc(100% - 60px)}.hm-act>b.num{margin-left:56px}.hm-act .btn{margin-left:auto}}
+.subnav{display:flex;gap:6px;overflow-x:auto;margin:0 0 18px;padding:5px;border-radius:99px;background:var(--surface);box-shadow:var(--shadow);width:fit-content;max-width:100%;scrollbar-width:none}
+.subnav button{border:0;background:none;color:var(--muted);font:600 .86rem var(--body);padding:7px 15px;border-radius:99px;cursor:pointer;white-space:nowrap;transition:background .15s,color .15s}.subnav button:hover{color:var(--ink)}
+.subnav button[aria-selected="true"]{background:var(--ink);color:var(--bg)}
+.hm-hi .chip{margin-left:8px;vertical-align:middle}

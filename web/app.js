@@ -13,7 +13,8 @@
     diaspora: [['projects', 'Projects'], ['vendors', 'Vendors']], family: [['projects', 'Projects']], vendor: [['dashboard', 'My business']], inspector: [['queue', 'Site checks']],
     admin: [['overview', 'Overview'], ['a-vendors', 'Vendors'], ['a-users', 'People'], ['a-payouts', 'Payouts'], ['a-fundings', 'Funding'], ['a-unmatched', 'Unmatched'], ['a-ledger', 'Ledger'], ['a-audit', 'Activity']],
   };
-  const HOME = { diaspora: 'home', family: 'projects', vendor: 'dashboard', inspector: 'queue', admin: 'overview' };
+  const GROUP = {};   // route name -> top menu key, for roles whose menu groups several pages
+  const HOME = { diaspora: 'home', family: 'home', vendor: 'dashboard', inspector: 'queue', admin: 'overview' };
   const MS = { PLANNED: ['Planned', ''], SUBMITTED: ['Evidence in', 'warn'], VERIFIED: ['Verified', 'info'], PAYOUT_PENDING: ['Paying', 'info'], PAID: ['Paid', 'ok'], PAYOUT_FAILED: ['Payout failed', 'bad'] };
   const STEPS = ['Evidence', 'Verified', 'Approved', 'Paid'];
   const DONE = { PLANNED: 0, SUBMITTED: 1, VERIFIED: 2, PAYOUT_PENDING: 3, PAYOUT_FAILED: 3, PAID: 4 };
@@ -119,7 +120,7 @@
     const u = st.user, nav = NAV[u.role] || [];
     $('#app').innerHTML = `${st.demo ? `<div class="demo-banner">${API.readOnly ? 'View-only access: you can look around, but ask the owner for Contributor access to try actions' : 'Demo sandbox: simulated payments, shared test data'}</div>` : ''}
     <header class="top"><div class="top-in"><a class="brand" href="#" data-act="home">${logo}JengaPay</a>
-      <nav class="nav" aria-label="Main">${nav.map(([k, l]) => `<button data-act="nav" data-k="${k}" ${st.route.name === k || (st.route.name === 'project' && k === 'projects') ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
+      <nav class="nav" aria-label="Main">${nav.map(([k, l]) => `<button data-act="nav" data-k="${k}" ${st.route.name === k || (st.route.name === 'project' && k === 'projects') || GROUP[st.route.name] === k ? 'aria-current="page"' : ''}>${l}</button>`).join('')}</nav>
       <button class="iconbtn searchbtn" data-act="gsearch" aria-label="Search everything" title="Search (press /)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
       <span class="pill-live ${st.live ? 'live' : ''}" id="livepill" title="Updates arrive without refreshing"><span class="dot"></span><span>${st.live ? 'Live' : 'Connecting'}</span></span>
       <div class="relative"><button class="iconbtn" data-act="bell" aria-label="Notifications">${icon.bell}<span class="badge" id="badge" ${st.notifs.unread ? '' : 'hidden'}>${st.notifs.unread}</span></button><div id="pop"></div></div>
@@ -393,7 +394,7 @@
     if (API.needsSeed) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="margin-top:12vh;max-width:560px"><h2>Start the demo</h2><p class="muted">The shared sandbox is empty. Load the sample families, vendors and projects so everyone can try it.</p><button class="btn primary" id="seedbtn">Load demo data</button></div></div>`; $('#seedbtn').onclick = async () => { $('#seedbtn').disabled = true; try { await API.resetDemo(); API.needsSeed = false; boot(); } catch (e) { toast('Could not load demo data', e.message, true); $('#seedbtn').disabled = false; } }; return; }
     const me = await API.session(); if (me) { st.user = me; start(); } else $('#app').innerHTML = authView();
   }
-  if (window.JP_EXTRA) window.JP_EXTRA({ ring, journey, st, NAV, HOME, KIND, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, chipStatus, openFund, showErr, ROLE });
+  if (window.JP_EXTRA) window.JP_EXTRA({ GROUP, ring, journey, st, NAV, HOME, KIND, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, chipStatus, openFund, showErr, ROLE });
   let booted = false; const once = () => { if (!booted) { booted = true; boot(); } };
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', once); else once();
 })();

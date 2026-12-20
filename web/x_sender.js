@@ -1,6 +1,7 @@
 /* Sender abroad: Home dashboard, simpler navigation, Shop, restyled wallet and account headers. */
 (window.JP_PLUGINS = window.JP_PLUGINS || []).push(api => {
   const { st, NAV, HOME, PAGES, ring, esc, kes, num, ago, call, KIND, empty } = api;
+  api.NAV.family.length = 0; [['home', 'Home'], ['projects', 'Projects'], ['invoices', 'Invoices'], ['me', 'Account']].forEach(r => api.NAV.family.push(r)); HOME.family = 'home';
   const kesR = n => 'KES ' + Math.round(Number(n || 0)).toLocaleString('en-KE');
   const short = n => { n = Number(n || 0); const a = Math.abs(n); return a >= 1e6 ? (n / 1e6).toFixed(a >= 1e7 ? 0 : 1) + 'M' : a >= 1e3 ? Math.round(n / 1e3) + 'K' : String(Math.round(n)); };
 
@@ -39,18 +40,18 @@
   /* ---- Home ---- */
   const hello = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
   PAGES.home = async () => {
-    const d = await call('GET', '/me/overview'), t = d.totals, first = (d.name || '').split(' ')[0];
+    const d = await call('GET', '/me/overview'), t = d.totals, first = (d.name || '').split(' ')[0], fam = d.role === 'family';
     const pct = t.budget_kes ? 100 * t.released_kes / t.budget_kes : 0;
     const live = d.projects.filter(p => p.progress_pct < 100);
     const hero = `<section class="hm-hero"><div class="hm-hl"><p class="hm-hi">${hello()}, ${esc(first)}</p>
-        <h1>${d.projects.length ? `${kesR(t.released_kes)} <span>delivered in Kenya</span>` : 'Ready when you are'}</h1>
-        <p class="hm-sub">${d.projects.length ? `${live.length} active project${live.length === 1 ? '' : 's'} · ${kesR(t.escrow_kes)} held safely until the work is proven` : 'Start a project or send a voucher. Your money stays in escrow until proof arrives.'}</p>
-        <div class="row"><button class="btn primary" data-act="newproject">New project</button><button class="btn glass" data-act="nav" data-k="shop">Send &amp; shop</button><button class="btn glass" data-act="nav" data-k="wallet">Add money</button></div></div>
+        <h1>${fam ? (d.projects.length ? `${d.projects.length} project${d.projects.length === 1 ? '' : 's'} <span>shared with you</span>` : 'Nothing shared yet') : d.projects.length ? `${kesR(t.released_kes)} <span>delivered in Kenya</span>` : 'Ready when you are'}</h1>
+        <p class="hm-sub">${fam ? 'Follow each build, add receipts and photos as work happens, and see when payments are released.' : d.projects.length ? `${live.length} active project${live.length === 1 ? '' : 's'} · ${kesR(t.escrow_kes)} held safely until the work is proven` : 'Start a project or send a voucher. Your money stays in escrow until proof arrives.'}</p>
+        <div class="row">${fam ? '<button class="btn primary" data-act="nav" data-k="projects">Open projects</button>' : '<button class="btn primary" data-act="newproject">New project</button><button class="btn glass" data-act="nav" data-k="shop">Send &amp; shop</button><button class="btn glass" data-act="nav" data-k="wallet">Add money</button>'}</div></div>
         <div class="hm-hr">${ring(pct, 150, 14)}<span class="hm-cap">of total budget delivered</span></div></section>`;
-    const kpi = [['Paid in', kesR(t.funded_kes), 'v'], ['In escrow', kesR(t.escrow_kes), 'm'], ['Delivered', kesR(t.released_kes), 'g'], ['In your wallet', kesR(d.wallet.kes_total), 's']]
+    const kpi = (fam ? [['Budget', kesR(t.budget_kes), 'v'], ['In escrow', kesR(t.escrow_kes), 'm'], ['Delivered', kesR(t.released_kes), 'g'], ['Stages paid', d.projects.reduce((a, p) => a + p.stages_paid, 0) + ' of ' + d.projects.reduce((a, p) => a + p.stages, 0), 's']] : [['Paid in', kesR(t.funded_kes), 'v'], ['In escrow', kesR(t.escrow_kes), 'm'], ['Delivered', kesR(t.released_kes), 'g'], ['In your wallet', kesR(d.wallet.kes_total), 's']])
       .map(([k, v, c]) => `<div class="card hm-k ${c}"><span class="k">${k}</span><span class="v num">${v}</span></div>`).join('');
     const acts = d.actions.length ? `<div class="stack">${d.actions.map(a => { const [txt, btn, tone] = ACT[a.type](a); return `<div class="hm-act ${tone}"><span class="ic"><svg viewBox="0 0 24 24">${ICON[a.type]}</svg></span><div class="grow"><b>${esc(a.title)}</b><div class="muted small">${esc(a.project)} · ${txt}</div></div><b class="num">${kesR(a.amount_kes)}</b><button class="btn sm ${tone === 'ok' ? 'primary' : ''}" data-act="open" data-id="${a.project_id}">${btn}</button></div>`; }).join('')}</div>`
-      : `<div class="hm-calm"><span class="ic"><svg viewBox="0 0 24 24">${ICON.approve}</svg></span><div><b>You are all caught up</b><div class="muted small">Nothing needs your approval right now. We will tell you the moment something does.</div></div></div>`;
+      : `<div class="hm-calm"><span class="ic"><svg viewBox="0 0 24 24">${ICON.approve}</svg></span><div><b>You are all caught up</b><div class="muted small">${fam ? 'Nothing is waiting on you. Add proof from a project whenever work happens.' : 'Nothing needs your approval right now. We will tell you the moment something does.'}</div></div></div>`;
     const some = d.months.funded.some(Boolean) || d.months.released.some(Boolean);
     const charts = `<div class="grid g2 hm-ch"><div class="card"><h3>Money by month</h3><p class="muted small">Paid in versus delivered to vendors.</p>${some ? monthsChart(d.months) : '<div class="muted small" style="padding:30px 0">Charts appear after your first payment.</div>'}</div>
       <div class="card"><h3>Where it went</h3><p class="muted small">Delivered so far, by kind of project.</p>${d.by_kind.length ? donut(d.by_kind) : '<div class="muted small" style="padding:30px 0">Nothing delivered yet. The first released stage shows up here.</div>'}</div></div>`;
@@ -58,10 +59,10 @@
     const feed = d.recent.length ? `<div class="feed">${d.recent.slice(0, 6).map(e => `<div class="feed-item"><span class="feed-dot"></span><div class="grow"><b>${esc(EV[e.action] || e.action.replace(/_/g, ' '))}</b><div class="muted small">${esc(e.project)} · ${ago(e.at)}</div></div></div>`).join('')}</div>` : '<div class="muted small">Activity from your projects appears here.</div>';
     const wal = d.wallet.balances.length ? d.wallet.balances.map(b => `<span class="chip brand">${esc(b.currency)} ${num(b.balance, 2)}</span>`).join('') : '<span class="muted small">No balance yet.</span>';
     return hero + `<div class="grid g4 hm-kpi">${kpi}</div>`
-      + `<div class="hm-sec"><div class="row between"><h2>Needs you${d.action_count ? ` <span class="chip warn">${d.action_count}</span>` : ''}</h2></div>${acts}</div>`
+      + `<div class="hm-sec"><div class="row between"><h2>${fam ? 'Waiting on you' : 'Needs you'}${d.action_count ? ` <span class="chip warn">${d.action_count}</span>` : ''}</h2></div>${acts}</div>`
       + charts
       + `<div class="hm-sec"><div class="row between"><h2>Your projects</h2><button class="btn sm ghost" data-act="nav" data-k="projects">See all</button></div>${cards}</div>`
-      + `<div class="grid g2 hm-ch"><div class="card"><h3>Recent activity</h3>${feed}</div><div class="card"><h3>Wallet</h3><p class="muted small">Money you hold with us, ready to pay projects.</p><div class="row" style="gap:8px;margin:10px 0 14px">${wal}</div><button class="btn" data-act="nav" data-k="wallet">Open wallet</button></div></div>`;
+      + `<div class="grid g2 hm-ch"><div class="card"><h3>Recent activity</h3>${feed}</div>${fam ? '<div class="card"><h3>How to help</h3><p class="muted">Open a project and add a photo or receipt to the stage that is being worked on. The sender then approves the payment, so clear proof makes it faster.</p><button class="btn" data-act="nav" data-k="projects">Open projects</button></div>' : `<div class="card"><h3>Wallet</h3><p class="muted small">Money you hold with us, ready to pay projects.</p><div class="row" style="gap:8px;margin:10px 0 14px">${wal}</div><button class="btn" data-act="nav" data-k="wallet">Open wallet</button></div>`}</div>`;
   };
 
   /* ---- Shop: one place for vouchers, goods, school fees and partner stores ---- */
@@ -80,6 +81,6 @@
   PAGES.me = async () => {
     const [html, u] = await Promise.all([prevMe(), call('GET', '/me')]);
     const hero = `<section class="acc-hero"><span class="avatar big">${esc((u.name || '?')[0])}</span><div class="grow"><h1>${esc(u.name)}</h1><p>${esc(u.email)}</p><div class="acc-chips"><span class="chip brand">${esc(api.ROLE[u.role] || u.role)}</span><span class="chip ${u.kyc_status === 'verified' ? 'ok' : 'warn'}">${u.kyc_status === 'verified' ? 'Identity verified' : 'Identity not verified yet'}</span>${u.country ? `<span class="chip">${esc(u.country)}</span>` : ''}</div></div></section>`;
-    return u.role === 'diaspora' ? html.replace(/<div class="page-head">[\s\S]*?<\/p><\/div><\/div>/, hero) : html;
+    return html.replace(/<div class="page-head">[\s\S]*?<\/p><\/div><\/div>/, hero);
   };
 });
