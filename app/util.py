@@ -24,3 +24,17 @@ def guard(fn):
 def minor(x: float) -> int:
     """KES (or any 2-decimal currency) to minor units without float drift."""
     return int((Decimal(str(x)) * 100).to_integral_value())
+
+
+_COMMON = {"password12", "password123", "1234567890", "12345678910", "qwertyuiop", "qwerty12345", "iloveyou12", "change-me-now", "changeme123", "0123456789"}
+
+
+def check_password(v: str | None) -> str | None:
+    """Length is enforced by the schema. Here: no blank passwords and nothing from a short list of well-known ones."""
+    if v is None:
+        return v
+    if not v.strip():
+        raise ValueError("Password cannot be blank")
+    if v.lower() in _COMMON:
+        raise ValueError("That password is too common. Choose another")
+    return v

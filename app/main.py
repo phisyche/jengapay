@@ -10,7 +10,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import timedelta
-from .util import minor
+from .util import check_password, minor
 from . import commerce, fx, pricing, public, services as svc
 from .extra import r as extra_router
 from .mpesa import r as mpesa_router
@@ -93,6 +93,8 @@ class RegisterIn(BaseModel):
     password: str = Field(min_length=10, max_length=128)
     role: str = Field(default="diaspora", pattern="^(diaspora|vendor|inspector|family)$")
     country: str | None = Field(default=None, min_length=2, max_length=2)
+
+    _pw = field_validator("password")(check_password)
 
 
 class LoginIn(BaseModel):

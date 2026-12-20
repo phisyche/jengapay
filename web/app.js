@@ -78,8 +78,8 @@
   function authView(mode) {
     const demoBox = st.accounts ? `<div class="card flat" style="margin-top:14px"><div class="small muted" style="margin-bottom:8px"><b>Demo sandbox</b>: try it as someone else. No real money moves.</div><div class="personas">${st.accounts.accounts.map(a => `<button class="persona" data-act="persona" data-email="${esc(a.email)}"><span class="avatar">${esc(a.name[0])}</span><span><b style="display:block;font-size:.86rem">${esc(a.name.split(' (')[0])}</b><span class="muted small">${ROLE[a.role]}</span></span></button>`).join('')}</div></div>` : '';
     return `<div class="wrap auth"><section class="hero"><a class="brand" style="margin-bottom:26px">${logo}JengaPay</a>
-      <h1>Build back home, from wherever you are.</h1>
-      <p>Fund a house, a shop or school fees in Kenya. Your money waits in escrow and moves to verified vendors only when the work is done and you approve it.</p>
+      <h1>Money that goes home and gets things done.</h1>
+      <p>Fund a house, a business, a farm, school fees or family shopping in Kenya. Your money waits in escrow and moves to verified vendors only when the work is done and you approve it.</p>
       <ul class="points"><li><span class="ic">1</span><div><b>Pay in your currency</b><span class="muted">Dirhams, riyals, dollars. See the exact shillings before you send.</span></div></li>
       <li><span class="ic">2</span><div><b>Pay vendors directly</b><span class="muted">Straight to their Paybill, Till or phone. Nobody in the middle holds your cash.</span></div></li>
       <li><span class="ic">3</span><div><b>Watch it get built</b><span class="muted">Photos, inspector checks and live updates. Family at home can follow along.</span></div></li></ul></section>

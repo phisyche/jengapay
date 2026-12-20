@@ -7,7 +7,7 @@ from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from . import commerce, services as svc
-from .util import guard as _guard, minor
+from .util import check_password, guard as _guard, minor
 from .db import get_db
 from .models import (AuditEvent, Evidence, Funding, Milestone, Notification, Payout, Project, ProjectMember, User, Vendor)
 from .security import current_user, hash_password, require_admin, verify_password
@@ -35,6 +35,8 @@ def update_me(body: ProfileIn, user: User = Depends(current_user), db: Session =
 class PasswordIn(BaseModel):
     current: str
     new: str = Field(min_length=10, max_length=128)
+
+    _pw = field_validator("new")(check_password)
 
 
 @r.post("/me/password")
@@ -86,6 +88,8 @@ class UserIn(BaseModel):
     password: str = Field(min_length=10, max_length=128)
     kyc_status: str = Field(default="unverified", pattern="^(unverified|verified)$")
 
+    _pw = field_validator("password")(check_password)
+
 
 class UserPatch(BaseModel):
     email: str | None = Field(default=None, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -96,6 +100,8 @@ class UserPatch(BaseModel):
     kyc_status: str | None = Field(default=None, pattern="^(unverified|verified)$")
     disabled: bool | None = None
     password: str | None = Field(default=None, min_length=10, max_length=128)
+
+    _pw = field_validator("password")(check_password)
 
 
 def _user_row(u: User):
