@@ -71,7 +71,9 @@ app.include_router(kyc_router)
 from .messaging import r as messaging_router
 app.include_router(messaging_router)
 from .search import r as search_router
+from .home import r as home_router
 app.include_router(search_router)
+app.include_router(home_router)
 from .twofa import r as twofa_router
 app.include_router(twofa_router)
 if settings.daraja_sim:

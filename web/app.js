@@ -13,7 +13,7 @@
     diaspora: [['projects', 'Projects'], ['vendors', 'Vendors']], family: [['projects', 'Projects']], vendor: [['dashboard', 'My business']], inspector: [['queue', 'Site checks']],
     admin: [['overview', 'Overview'], ['a-vendors', 'Vendors'], ['a-users', 'People'], ['a-payouts', 'Payouts'], ['a-fundings', 'Funding'], ['a-unmatched', 'Unmatched'], ['a-ledger', 'Ledger'], ['a-audit', 'Activity']],
   };
-  const HOME = { diaspora: 'projects', family: 'projects', vendor: 'dashboard', inspector: 'queue', admin: 'overview' };
+  const HOME = { diaspora: 'home', family: 'projects', vendor: 'dashboard', inspector: 'queue', admin: 'overview' };
   const MS = { PLANNED: ['Planned', ''], SUBMITTED: ['Evidence in', 'warn'], VERIFIED: ['Verified', 'info'], PAYOUT_PENDING: ['Paying', 'info'], PAID: ['Paid', 'ok'], PAYOUT_FAILED: ['Payout failed', 'bad'] };
   const STEPS = ['Evidence', 'Verified', 'Approved', 'Paid'];
   const DONE = { PLANNED: 0, SUBMITTED: 1, VERIFIED: 2, PAYOUT_PENDING: 3, PAYOUT_FAILED: 3, PAID: 4 };
@@ -60,6 +60,15 @@
   const loading = () => '<div class="stack"><div class="skeleton"></div><div class="skeleton"></div></div>';
   const empty = (t, b) => `<div class="card flat empty"><h3>${esc(t)}</h3><div>${b || ''}</div></div>`;
   function bar(s) { const b = s.budget_kes || 1; return `<div class="bar" role="img" aria-label="${num(s.progress_pct, 1)}% of budget released"><i class="paid" style="width:${Math.min(100, 100 * s.released_kes / b)}%"></i><i class="fly" style="width:${Math.min(100, 100 * s.in_flight_kes / b)}%"></i></div>`; }
+  function ring(pct, size = 64, w = 7, label) {
+    const r = (size - w) / 2, c = +(2 * Math.PI * r).toFixed(1), o = +(c * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(1);
+    return `<span class="ring" style="width:${size}px;height:${size}px" role="img" aria-label="${Math.round(pct)}% complete"><svg viewBox="0 0 ${size} ${size}"><defs><linearGradient id="jgr" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6c3df5"/><stop offset="1" stop-color="#14e0a0"/></linearGradient></defs><circle class="t" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${w}"/><circle class="v" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${w}" style="--c:${c};--o:${o}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><b>${label ?? Math.round(pct) + '%'}</b></span>`;
+  }
+  function journey(s) {
+    const b = s.budget_kes || 1, rel = s.released_kes, fly = s.in_flight_kes || 0, esc_ = Math.max(0, s.escrow_kes - fly), todo = Math.max(0, b - rel - fly - esc_);
+    const seg = (cls, v, t) => v > 0 ? `<i class="${cls}" style="flex:${v}" title="${t}: ${kes(v)}"></i>` : '';
+    return `<div class="jny" role="img" aria-label="Where the budget is">${seg('d', rel, 'Delivered')}${seg('f', fly, 'On its way')}${seg('e', esc_, 'In escrow')}${seg('u', todo, 'Not funded yet')}</div><div class="jny-key"><span class="d">Delivered</span><span class="f">On its way</span><span class="e">In escrow</span><span class="u">Not funded yet</span></div>`;
+  }
   const kv = (k, v, sm) => `<div class="kv"><span class="k">${k}</span><span class="v num ${sm ? 'sm' : ''}">${v}</span></div>`;
   function table(head, rows, empt) {
     if (!rows.length) return empty(empt || 'Nothing here yet');
@@ -143,7 +152,7 @@
     async projects() {
       const ps = await API.projects(), canNew = st.user.role === 'diaspora';
       return `<div class="page-head"><div><h1>Your projects</h1><p>${canNew ? 'Everything you are building in Kenya, in one place.' : 'Projects shared with you. You can follow progress here.'}</p></div>${canNew ? '<button class="btn primary" data-act="newproject">New project</button>' : ''}</div>
-      ${ps.length ? `<div class="grid g3">${ps.map(p => `<article class="card pcard" data-act="open" data-id="${esc(p.id)}"><div class="row between"><span class="chip brand">${KIND[p.kind] || p.kind}</span><span class="muted small">${esc(p.county || '')}</span></div><h3 style="margin:10px 0 12px">${esc(p.name)}</h3>${bar(p)}<div class="mini">${kv('In escrow', kesR(p.escrow_kes), 1)}${kv('Released', kesR(p.released_kes), 1)}${kv('Budget', kesR(p.budget_kes), 1)}</div></article>`).join('')}</div>`
+      ${ps.length ? `<div class="grid g3">${ps.map(p => `<article class="card pcard" data-act="open" data-id="${esc(p.id)}"><div class="row between"><span class="chip brand">${KIND[p.kind] || p.kind}</span><span class="muted small">${esc(p.county || '')}</span></div><div class="pc-main"><div class="grow"><h3>${esc(p.name)}</h3><div class="muted small">${kesR(p.released_kes)} of ${kesR(p.budget_kes)} delivered</div></div>${ring(p.progress_pct, 62, 7)}</div>${bar(p)}<div class="mini">${kv('In escrow', kesR(p.escrow_kes), 1)}${kv('Funded', kesR(p.funded_kes), 1)}${kv('Budget', kesR(p.budget_kes), 1)}</div></article>`).join('')}</div>`
         : empty('No projects yet', canNew ? '<p>Start with what you are building. You can add money and vendors after.</p><button class="btn primary" data-act="newproject">Create your first project</button>' : '<p>Ask the sender to share a project with your email.</p>')}`;
     },
     async project(id) {
@@ -165,7 +174,7 @@
       }
       return `<button class="back" data-act="back">← All projects</button>
       <div class="page-head"><div><div class="row"><span class="chip brand">${KIND[p.kind] || ''}</span>${p.require_inspector ? '<span class="chip info">Inspector sign-off required</span>' : ''}${p.require_receipt ? '<span class="chip info">Receipt required</span>' : ''}${p.staged ? '<span class="chip info">Paid in stages</span>' : ''}${role === 'viewer' ? '<span class="chip">View only</span>' : ''}</div><h1 style="margin-top:8px">${esc(p.name)}</h1><p>${esc(p.county || '')}${p.description ? ' · ' + esc(p.description) : ''}</p></div>${owner ? '<button class="btn primary" data-act="fund">Add funds</button>' : ''}</div>
-      <div class="card"><div class="grid g4">${kv('Budget', kes(s.budget_kes))}${kv('Funded', kes(s.funded_kes))}${kv('In escrow', kes(s.escrow_kes))}${kv('Released', kes(s.released_kes))}</div><div style="margin-top:16px">${bar(s)}</div>
+      <div class="card ph"><div class="ph-top">${ring(s.progress_pct, 96, 10)}<div class="grid g4 grow">${kv('Budget', kes(s.budget_kes))}${kv('Funded', kes(s.funded_kes))}${kv('In escrow', kes(s.escrow_kes))}${kv('Released', kes(s.released_kes))}</div></div>${journey(s)}
       <div class="stat-note">${num(s.progress_pct, 1)}% of the budget has reached vendors${s.in_flight_kes ? ` · ${kes(s.in_flight_kes)} on its way` : ''}${s.allocated_kes > s.funded_kes ? ` · ${kes(s.allocated_kes - s.funded_kes)} of planned work is not funded yet` : ''}</div></div>
       ${X.proj(p, role)}<div class="tabs" role="tablist">${[['milestones', 'Milestones'], ['funding', 'Funding'], ['activity', 'Activity'], ['people', 'People']].map(([k, l]) => `<button role="tab" data-act="tab" data-k="${k}" aria-selected="${tab === k}">${l}</button>`).join('')}</div>${body}`;
     },
@@ -384,7 +393,7 @@
     if (API.needsSeed) { $('#app').innerHTML = `<div class="wrap"><div class="card" style="margin-top:12vh;max-width:560px"><h2>Start the demo</h2><p class="muted">The shared sandbox is empty. Load the sample families, vendors and projects so everyone can try it.</p><button class="btn primary" id="seedbtn">Load demo data</button></div></div>`; $('#seedbtn').onclick = async () => { $('#seedbtn').disabled = true; try { await API.resetDemo(); API.needsSeed = false; boot(); } catch (e) { toast('Could not load demo data', e.message, true); $('#seedbtn').disabled = false; } }; return; }
     const me = await API.session(); if (me) { st.user = me; start(); } else $('#app').innerHTML = authView();
   }
-  if (window.JP_EXTRA) window.JP_EXTRA({ st, NAV, HOME, KIND, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, chipStatus, openFund, showErr, ROLE });
+  if (window.JP_EXTRA) window.JP_EXTRA({ ring, journey, st, NAV, HOME, KIND, PAGES, X, API, $, esc, kes, num, ago, modal, closeModal, mhead, toast, ask, guard, go, goTop, refresh, table, head, empty, chipStatus, openFund, showErr, ROLE });
   let booted = false; const once = () => { if (!booted) { booted = true; boot(); } };
   if (document.readyState === 'loading') window.addEventListener('DOMContentLoaded', once); else once();
 })();
