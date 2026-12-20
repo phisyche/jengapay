@@ -9,7 +9,7 @@ def join(c, **kw):
 
 def test_landing_and_seo_files_are_public(c):
     r = c.tc.get("/")
-    assert r.status_code == 200 and "Build back home" in r.text
+    assert r.status_code == 200 and "gets things done" in r.text
     assert "Sitemap" in c.tc.get("/robots.txt").text and "<loc>" in c.tc.get("/sitemap.xml").text
     assert c.tc.get("/manifest.webmanifest").json()["start_url"] == "/app/"
     assert c.tc.get("/privacy").status_code == 200 and c.tc.get("/terms").status_code == 200

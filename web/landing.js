@@ -5,17 +5,22 @@
   const SW = {
     banner: 'Bado hatujazindua. Onyesho linatumia pesa za mchezo, na hakuna pesa halisi zinazohamishwa hapa.',
     nav_how: 'Jinsi inavyofanya kazi', nav_price: 'Gharama', nav_faq: 'Maswali', signin: 'Ingia',
-    h1: 'Jenga nyumbani bila kuwepo.',
-    lede: 'Lipia ujenzi, mashamba, ada za shule na ununuzi wa familia nchini Kenya. Pesa zako hukaa salama hadi mtu aliye Kenya aonyeshe ushahidi.',
+    h1: 'Pesa zinazorudi nyumbani na kukamilisha kazi.',
+    lede: 'Weka, badilisha na lipa kwa sarafu mbalimbali kwa ajili ya nyumba, biashara, mashamba, ada za shule na ununuzi wa familia nchini Kenya. Kila shilingi inasubiri kazi ionekane.',
     cta_join: 'Jiunge na orodha ya kusubiri', cta_demo: 'Jaribu onyesho',
     ex_title: 'Mfano wa mradi', ex_sub: 'Ujenzi wa nyumba kwa hatua 4', held: 'Zilizoshikiliwa', rel: 'Zilizotolewa',
-    uses_h: 'Unachoweza kulipia',
+    uses_h: 'Lipia chochote unachokuza nyumbani',
+    p1: 'Hifadhi kwa kila mradi', p2: 'Ankara kwa kila malipo', p3: 'Ushahidi kabla ya kutoa',
+    wl_ex: 'Mkoba wa mfano', wl_bal: 'Salio', wl_kes: 'Thamani ya takriban', wr1: 'Ujenzi wa nyumba, hatua 2', wr1s: 'imeshikiliwa', wr2: 'Ada ya shule, muhula 1', wr2s: 'imelipwa', wr3: 'Ununuzi wa familia', wr3s: 'vocha',
+    t1: 'Nyumba', t2: 'Biashara', t3: 'Mashamba', t4: 'Shule', t5: 'Ununuzi wa familia',
+    pr1: 'Ushahidi: picha za eneo, risiti, hati za uwasilishaji', pr2: 'Ushahidi: ankara za wasambazaji na hati za uwasilishaji', pr3: 'Ushahidi: risiti za pembejeo na picha za shamba', pr4: 'Ushahidi: taarifa ya ada ya shule', pr5: 'Ushahidi: rekodi ya duka na risiti ya kaunta',
+    sh_h: 'Jaribu kutoa malipo', sh_p: 'Bonyeza kupitia mradi wa hatua. Pesa zinasonga tu ushahidi ukifika na wewe ukikubali.',
     u1: 'Nyumba na ujenzi', u1d: 'Mlipe fundi hatua kwa hatua, kwa picha na risiti.',
     u2: 'Kuanzisha biashara', u2d: 'Bidhaa, vifaa na ukarabati, vinalipwa kila kimoja kinapowasilishwa.',
     u3: 'Kilimo', u3d: 'Mbegu, mbolea na vibarua kwa awamu, kulingana na kila hatua ya msimu.',
     u4: 'Ada za shule', u4d: 'Hulipwa shuleni kwa nambari ya usajili ya mwanafunzi.',
     u5: 'Ununuzi wa familia', u5d: 'Vocha ya duka kuu ambayo familia yako hutumia kwenye kaunta.',
-    how_h: 'Jinsi inavyofanya kazi',
+    how_h: 'Kutoka mkoba wako hadi mikononi mwao, kwa hatua nne',
     s1: 'Unafadhili mradi', s1d: 'Lipa kwa dirhamu, riyali, dola, pauni au shilingi.',
     s2: 'Tunashikilia pesa kwa usalama', s2d: 'Hakuna anayeweza kuzitumia bado, hata sisi.',
     s3: 'Kenya inaonyesha ushahidi', s3d: 'Picha, risiti, hati za uwasilishaji, au rekodi ya duka lenyewe.',
@@ -59,7 +64,7 @@
     document.documentElement.lang = l;
     nodes.forEach((n) => { n.textContent = l === 'sw' && SW[n.dataset.i] ? SW[n.dataset.i] : n.dataset.en; });
     document.querySelectorAll('[data-lang]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === l)));
-    renderSheet(); renderCalc();
+    renderSheet(); renderCalc(); document.dispatchEvent(new CustomEvent('jp:lang'));
     if (save) { try { localStorage.setItem('jp_lang', l); } catch (e) { /* private mode: fine */ } }
   }
   document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => setLang(b.dataset.lang, true)));
@@ -115,7 +120,7 @@
   $('#calc').addEventListener('submit', (e) => e.preventDefault());
   [ccySel, amt, method].forEach((el) => el.addEventListener('input', renderCalc));
   fetch('/public/rates').then((r) => r.json()).then((d) => {
-    R = d;
+    R = d; document.dispatchEvent(new CustomEvent('jp:rates', { detail: d }));
     ccySel.innerHTML = Object.keys(d.rates_to_kes).sort().map((c) => `<option>${c}</option>`).join('');
     ccySel.value = d.rates_to_kes.AED ? 'AED' : ccySel.options[0].value;
     renderCalc();

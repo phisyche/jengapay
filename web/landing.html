@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>JengaPay: pay for what you're building in Kenya, from anywhere</title>
-<meta name="description" content="Pay for construction, farms, school fees and family shopping in Kenya from abroad. Your money waits in escrow until someone on the ground shows proof. Pre-launch; join the waitlist.">
-<meta property="og:title" content="JengaPay: build back home without being there"><meta property="og:description" content="Escrow, proof and an invoice for every payment. Join the waitlist."><meta property="og:type" content="website">
-<meta name="theme-color" content="#0f7a4d"><link rel="icon" href="/app/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest">
+<html lang="en" class="js"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JengaPay: money that goes home and gets things done</title>
+<meta name="description" content="Hold, convert and pay across currencies for homes, businesses, farms, school fees and family shopping in Kenya. Every shilling waits in escrow until the work shows up. Pre-launch; join the waitlist.">
+<meta property="og:title" content="JengaPay: money that goes home and gets things done"><meta property="og:description" content="Escrow, proof and an invoice for every payment. Join the waitlist."><meta property="og:type" content="website">
+<meta name="theme-color" content="#140a3c"><link rel="icon" href="/app/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
-<link rel="stylesheet" href="/app/landing.css"></head>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="/app/home.css"></head>
 <body>
 <div class="banner" data-i="banner">Pre-launch. The demo uses play money, and nothing here moves real funds.</div>
 <header class="top"><a class="brand" href="/" aria-label="JengaPay home"><img src="/app/icon.svg" width="28" height="28" alt=""><span>JengaPay</span></a>
@@ -14,11 +14,51 @@
 <div class="tools"><div class="lang" role="group" aria-label="Language"><button type="button" data-lang="en" aria-pressed="true">EN</button><button type="button" data-lang="sw" aria-pressed="false">SW</button></div><a class="signin" href="/app/" data-i="signin">Sign in</a></div></header>
 
 <main>
-<section class="hero"><div class="hero-text">
-<h1 data-i="h1">Build back home without being there.</h1>
-<p class="lede" data-i="lede">Pay for construction, farms, school fees and family shopping in Kenya. Your money waits in escrow until someone on the ground shows proof.</p>
-<div class="cta"><a class="btn solid" href="#join" data-i="cta_join">Join the waitlist</a><a class="btn line" href="/app/" data-i="cta_demo">Try the demo</a></div></div>
+<section class="hero"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="hero-text">
+<h1 data-i="h1">Money that goes home and gets things done.</h1>
+<p class="lede" data-i="lede">Hold, convert and pay across currencies for homes, businesses, farms, school fees and family shopping in Kenya. Every shilling waits until the work shows up.</p>
+<div class="cta"><a class="btn solid" href="#join" data-i="cta_join">Join the waitlist</a><a class="btn ghost" href="/app/" data-i="cta_demo">Try the demo</a></div>
+<ul class="pills"><li data-i="p1">Escrow for every project</li><li data-i="p2">Invoice for every payment</li><li data-i="p3">Proof before release</li></ul></div>
+<div class="visual" aria-hidden="false">
+<svg class="flow" viewBox="0 0 560 460" aria-hidden="true" focusable="false"><defs><path id="f1" d="M30 70 C200 20 330 120 470 215"/><path id="f2" d="M20 215 C170 150 330 290 470 225"/><path id="f3" d="M40 360 C200 420 330 300 470 235"/><path id="f4" d="M120 20 C260 90 360 160 470 210"/></defs>
+<g class="trk"><use href="#f1"/><use href="#f2"/><use href="#f3"/><use href="#f4"/></g>
+<g class="coins">
+<g><circle r="22" fill="#ffc43d"/><text y="4" text-anchor="middle">AED</text><animateMotion dur="6s" repeatCount="indefinite" begin="0s"><mpath href="#f1"/></animateMotion></g>
+<g><circle r="22" fill="#2fd0ff"/><text y="4" text-anchor="middle">USD</text><animateMotion dur="7s" repeatCount="indefinite" begin="-2s"><mpath href="#f2"/></animateMotion></g>
+<g><circle r="22" fill="#ff5a7a"/><text y="4" text-anchor="middle">GBP</text><animateMotion dur="6.5s" repeatCount="indefinite" begin="-4s"><mpath href="#f3"/></animateMotion></g>
+<g><circle r="22" fill="#b9a2ff"/><text y="4" text-anchor="middle">SAR</text><animateMotion dur="7.5s" repeatCount="indefinite" begin="-1s"><mpath href="#f4"/></animateMotion></g>
+</g></svg>
+<div class="wallet" id="wallet" role="group" aria-label="Example wallet">
+<div class="w-top"><span class="chip" data-i="wl_ex">Example wallet</span><span class="live" id="w-live" hidden></span></div>
+<div class="w-ccys" role="tablist" id="w-ccys"></div>
+<div class="w-bal"><span data-i="wl_bal">Balance</span><b id="w-bal">0</b></div>
+<div class="w-kes"><span data-i="wl_kes">Worth about</span><b id="w-kes">KES -</b></div>
+<ul class="w-rows"><li><i class="dot g"></i><span data-i="wr1">House build, stage 2</span><em data-i="wr1s">held</em></li><li><i class="dot s"></i><span data-i="wr2">School fees, term 1</span><em data-i="wr2s">paid</em></li><li><i class="dot c"></i><span data-i="wr3">Family groceries</span><em data-i="wr3s">voucher</em></li></ul>
+</div>
+<div class="kes-coin" aria-hidden="true">KES</div>
+</div></section>
+<div class="ticker" aria-label="Exchange rates"><div class="track" id="tk"></div></div>
 
+<section class="uses" aria-labelledby="uses-h"><h2 id="uses-h" data-i="uses_h">Pay for whatever you're growing back home</h2>
+<div class="tabs" role="tablist" id="utabs">
+<button role="tab" type="button" data-t="0" aria-selected="true" data-i="t1">Homes</button><button role="tab" type="button" data-t="1" aria-selected="false" data-i="t2">Business</button><button role="tab" type="button" data-t="2" aria-selected="false" data-i="t3">Farms</button><button role="tab" type="button" data-t="3" aria-selected="false" data-i="t4">School</button><button role="tab" type="button" data-t="4" aria-selected="false" data-i="t5">Family shopping</button></div>
+<div class="panel" id="upanel" role="tabpanel"><div class="glyph" id="u-gl" aria-hidden="true"></div><div><h3 id="u-t"></h3><p id="u-d"></p><p class="proof" id="u-p"></p></div></div>
+<div class="u-src" hidden><span data-i="u1">House and construction</span><span data-i="u1d">Pay the contractor stage by stage, against photos and receipts.</span><span data-i="pr1">Proof: site photos, receipts, delivery notes</span>
+<span data-i="u2">Business start-up</span><span data-i="u2d">Stock, equipment and fit-out, released as each is delivered.</span><span data-i="pr2">Proof: supplier invoices and delivery notes</span>
+<span data-i="u3">Farming</span><span data-i="u3d">Seed, fertiliser and labour in tranches tied to each stage of the season.</span><span data-i="pr3">Proof: input receipts and field photos</span>
+<span data-i="u4">School fees</span><span data-i="u4d">Paid to the school against the student's admission number.</span><span data-i="pr4">Proof: the school's fee statement</span>
+<span data-i="u5">Groceries for family</span><span data-i="u5d">A supermarket voucher your family spends at the till.</span><span data-i="pr5">Proof: the store's record and the till receipt</span></div></section>
+
+<section id="how" class="how"><h2 data-i="how_h">From your wallet to their hands, in four moves</h2>
+<ol class="steps">
+<li><b data-i="s1">You fund the project</b><p data-i="s1d">Pay in dirhams, riyals, dollars, pounds or shillings.</p></li>
+<li><b data-i="s2">We hold it in escrow</b><p data-i="s2d">Nobody can spend it yet, including us.</p></li>
+<li><b data-i="s3">Kenya shows proof</b><p data-i="s3d">Photos, receipts, delivery notes, or the store's own record.</p></li>
+<li><b data-i="s4">You release payment</b><p data-i="s4d">The merchant is paid by M-Pesa or bank, and you get an invoice.</p></li>
+</ol></section>
+
+<section class="try"><div class="try-in"><div><h2 data-i="sh_h">Try releasing a payment</h2><p data-i="sh_p">Tap through a staged project. Money moves only when proof is in and you say so.</p></div>
 <figure class="sheet" aria-label="Interactive example of a staged house build">
 <figcaption><span class="sheet-t" data-i="ex_title">Example project</span><b>Kamau residence, Kiambu</b><span class="sheet-s" data-i="ex_sub">House build in 4 stages</span></figcaption>
 <ol id="stages"></ol>
@@ -26,24 +66,7 @@
 <div class="meter" aria-hidden="true"><i id="meter"></i></div>
 <button type="button" class="btn solid wide" id="step"></button>
 <p class="sr" id="live" aria-live="polite"></p>
-</figure></section>
-
-<section class="uses" aria-labelledby="uses-h"><h2 id="uses-h" data-i="uses_h">What you can pay for</h2>
-<dl>
-<div><dt data-i="u1">House and construction</dt><dd data-i="u1d">Pay the contractor stage by stage, against photos and receipts.</dd></div>
-<div><dt data-i="u2">Business start-up</dt><dd data-i="u2d">Stock, equipment and fit-out, released as each is delivered.</dd></div>
-<div><dt data-i="u3">Farming</dt><dd data-i="u3d">Seed, fertiliser and labour in tranches tied to each stage of the season.</dd></div>
-<div><dt data-i="u4">School fees</dt><dd data-i="u4d">Paid to the school against the student's admission number.</dd></div>
-<div><dt data-i="u5">Groceries for family</dt><dd data-i="u5d">A supermarket voucher your family spends at the till.</dd></div>
-</dl></section>
-
-<section id="how" class="how"><h2 data-i="how_h">How it works</h2>
-<ol class="steps">
-<li><b data-i="s1">You fund the project</b><p data-i="s1d">Pay in dirhams, riyals, dollars, pounds or shillings.</p></li>
-<li><b data-i="s2">We hold it in escrow</b><p data-i="s2d">Nobody can spend it yet, including us.</p></li>
-<li><b data-i="s3">Kenya shows proof</b><p data-i="s3d">Photos, receipts, delivery notes, or the store's own record.</p></li>
-<li><b data-i="s4">You release payment</b><p data-i="s4d">The merchant is paid by M-Pesa or bank, and you get an invoice.</p></li>
-</ol></section>
+</figure></div></section>
 
 <section id="price" class="calc" aria-labelledby="calc-h"><div class="calc-in">
 <div><h2 id="calc-h" data-i="calc_h">See what your family receives</h2><p class="calc-p" data-i="calc_p">The same numbers we use when you pay. No hidden margin: our cut is the fee and a small step off the mid-market rate.</p></div>
@@ -56,7 +79,7 @@
 <p class="fine" id="c-note" data-i="c_note">Indicative only. The exact quote is shown before you pay.</p>
 </form></div></section>
 
-<section class="stores"><div><h2 data-i="st_h">Shopping for family, with receipts</h2>
+<section class="stores"><div class="st-in"><h2 data-i="st_h">Shopping for family, with receipts</h2>
 <p data-i="st_p">Send a supermarket voucher. Your family shops, the store reports each purchase to us, and your family uploads the receipt. We pay the store only when the records agree.</p>
 <p class="note" data-i="st_n">This works in the demo with sample stores. No store has signed with us yet.</p></div></section>
 
@@ -83,4 +106,4 @@
 <p class="fine" id="w-msg" role="status"></p><p class="fine"><span data-i="w_c">By joining you accept the draft</span> <a href="/privacy" data-i="w_pn">privacy notice</a>.</p></form></div></section>
 </main>
 <footer><span data-i="foot">Built in Thika, Kenya.</span><span><a href="/privacy" data-i="priv">Privacy (draft)</a><a href="/terms" data-i="terms">Terms (draft)</a><a href="/app/" data-i="signin">Sign in</a></span></footer>
-<script src="/app/landing.js"></script></body></html>
+<script src="/app/landing.js"></script><script src="/app/home-fx.js"></script></body></html>
