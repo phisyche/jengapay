@@ -45,7 +45,7 @@ def test_msisdn_normalisation():
 def test_method_quotes_and_rules(c):
     t, _ = c.register(uid())
     q = c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 10000, "method": "mpesa_stk"}).json()
-    assert q["fee"] == 50.0 and q["customer_rate"] == 1.0 and q["recipient_gets_kes"] == 9950.0   # 0.5%, no FX spread
+    assert q["fee"] == 90.0 and q["customer_rate"] == 1.0 and q["recipient_gets_kes"] == 9910.0   # 0.9%, no FX spread
     assert c.req("POST", "/fx/quote", t, json={"currency": "USD", "amount": 100, "method": "mpesa_stk"}).status_code == 422
     assert c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 100.5, "method": "mpesa_stk"}).status_code == 422
     assert c.req("POST", "/fx/quote", t, json={"currency": "KES", "amount": 1000, "method": "paypal"}).status_code == 422
@@ -60,7 +60,7 @@ def test_stk_push_happy_path_idempotent_and_books_balance(c, admin):
     assert stk_cb(c, f["provider_ref"], receipt="QKA1B2C3D4").json()["ResultCode"] == 0
     assert stk_cb(c, f["provider_ref"], receipt="QKA1B2C3D4").status_code == 200   # Safaricom retries
     s = c.req("GET", f"/projects/{pid}", t).json()["summary"]
-    assert s["escrow_kes"] == 4975 and s["funded_kes"] == 4975                      # not double-credited
+    assert s["escrow_kes"] == 4955 and s["funded_kes"] == 4955                      # not double-credited
     row = c.req("GET", f"/projects/{pid}/fundings", t).json()[0]
     assert row["status"] == "succeeded" and row["receipt"] == "QKA1B2C3D4"
     assert c.req("GET", "/admin/reconcile", admin).json()["ok"] is True
@@ -107,7 +107,7 @@ def test_paybill_match_duplicate_and_unmatched_allocation(c, admin):
     assert ref == f["provider_ref"] and ref.startswith("JP") and f["instructions"]["amount"] == 10000
     assert c2b(c, "RCP0000001", 10000, ref.lower() + " ").status_code == 200   # case/space tolerant
     c2b(c, "RCP0000001", 10000, ref)                                           # duplicate delivery
-    assert c.req("GET", f"/projects/{pid}", t).json()["summary"]["escrow_kes"] == 9950
+    assert c.req("GET", f"/projects/{pid}", t).json()["summary"]["escrow_kes"] == 9910
     # wrong account number and wrong amount both land in suspense, not escrow
     c2b(c, "RCP0000002", 700, "JP99999999")
     f2 = fund(c, t, pid, "mpesa_paybill", 4000)[1].json()
@@ -121,7 +121,7 @@ def test_paybill_match_duplicate_and_unmatched_allocation(c, admin):
     assert c.req("POST", f"/admin/unmatched/{un['RCP0000003']['id']}/allocate", admin, json={"project_id": pid}).status_code == 409
     assert c.req("POST", f"/admin/unmatched/{un['RCP0000002']['id']}/refund", admin, json={"reference": "x"}).status_code == 422
     assert c.req("POST", f"/admin/unmatched/{un['RCP0000002']['id']}/refund", admin, json={"reference": "REV-123"}).json()["status"] == "refunded"
-    assert c.req("GET", f"/projects/{pid}", t).json()["summary"]["escrow_kes"] == 9950 + 3999 - 20   # 0.5% fee, ceil
+    assert c.req("GET", f"/projects/{pid}", t).json()["summary"]["escrow_kes"] == 9910 + 3999 - 36   # 0.9% fee, ceil
     assert c.req("GET", "/admin/reconcile", admin).json()["ok"] is True
     assert c.tc.post(f"/webhooks/pay/{TOK}/c2b/validation", json={"BillRefNumber": "NOPE"}).json()["ResultCode"] == "C2B00012"
 

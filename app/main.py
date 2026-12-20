@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy import case, func, select
@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import timedelta
 from .util import minor
-from . import commerce, public, services as svc
+from . import commerce, fx, pricing, public, services as svc
 from .extra import r as extra_router
 from .mpesa import r as mpesa_router
 from .realtime import hub
@@ -46,9 +46,12 @@ async def lifespan(app: FastAPI):
             seed_partners(db)
     from .messaging import loop as _msg_loop
     task = asyncio.create_task(_msg_loop()) if settings.messenger_loop else None
+    fx.install()
+    fx_task = asyncio.create_task(fx.loop()) if settings.fx_provider == "live" else None
     yield
-    if task:
-        task.cancel()
+    for t in (task, fx_task):
+        if t:
+            t.cancel()
 
 
 app = FastAPI(title="JengaPay API", version="0.2.0", lifespan=lifespan)
@@ -59,6 +62,8 @@ from .crud import r as crud_router
 app.include_router(crud_router)
 app.include_router(commerce.r)
 app.include_router(public.r)
+app.include_router(fx.r)
+app.include_router(pricing.r)
 from .files import r as files_router, safe_url
 app.include_router(files_router)
 from .kyc import r as kyc_router

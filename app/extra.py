@@ -189,7 +189,7 @@ def admin_users(role: str | None = None, admin: User = Depends(require_admin), d
 @r.get("/admin/vendors")
 def admin_vendors(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     return [{"id": v.id, "name": v.name, "category": v.category, "county": v.county, "payout_type": v.payout_type,
-             "payout_account": v.payout_account, "payout_reference": v.payout_reference, "kra_pin": v.kra_pin, "status": v.status} for v in db.scalars(select(Vendor).order_by(Vendor.status.desc(), Vendor.id))]
+             "payout_account": v.payout_account, "payout_reference": v.payout_reference, "kra_pin": v.kra_pin, "status": v.status, "partner_slug": v.partner_slug, "commission_bps": v.commission_bps} for v in db.scalars(select(Vendor).order_by(Vendor.status.desc(), Vendor.id))]
 
 
 @r.post("/admin/vendors/{vendor_id}/suspend")

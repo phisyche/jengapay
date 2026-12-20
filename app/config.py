@@ -16,10 +16,14 @@ class Settings:
     token_ttl_minutes = int(os.getenv("TOKEN_TTL_MINUTES", "720"))
 
     # Pricing. 100 bps = 1.00%. FX spread is taken on the mid rate.
+    # These are DEFAULTS. Admin edits (Treasury > Pricing) override them at runtime; see app/pricing.py for the reasoning behind the numbers.
     fee_bps = int(os.getenv("FEE_BPS", "100"))
-    fx_spread_bps = int(os.getenv("FX_SPREAD_BPS", "60"))
-    # Per-method fee override (bps). Methods not listed use FEE_BPS. ASSUMED defaults: tune to real provider costs.
-    method_fee_bps = {"mpesa_stk": 50, "mpesa_paybill": 50, "bank": 75, **{k: int(v) for k, v in json.loads(os.getenv("METHOD_FEE_BPS", "{}")).items()}}
+    fx_spread_bps = int(os.getenv("FX_SPREAD_BPS", "70"))
+    method_fee_bps = {"mpesa_stk": 90, "mpesa_paybill": 90, "bank": 75, "card": 350, "wallet": 50, **{k: int(v) for k, v in json.loads(os.getenv("METHOD_FEE_BPS", "{}")).items()}}
+    partner_commission_bps = int(os.getenv("PARTNER_COMMISSION_BPS", "250"))   # suggested default when linking a store; the signed agreement decides
+    fx_provider = os.getenv("FX_PROVIDER", "static")        # static (tests/dev) | live (Exchange Rate API open endpoint, refreshed in the background)
+    fx_refresh_minutes = int(os.getenv("FX_REFRESH_MINUTES", "360"))
+    fx_currencies = [c for c in os.getenv("FX_CURRENCIES", "USD,AED,SAR,QAR,GBP,EUR").upper().split(",") if c]
     daraja_sim = os.getenv("DARAJA_SIM", "0") == "1"   # serve a Daraja sandbox simulator at /sim/daraja (demos only)
     sim_delay_s = float(os.getenv("SIM_DELAY_S", "3"))
     sms_provider = os.getenv("SMS_PROVIDER", "mock")  # mock | africastalking (UNTESTED against the real API)
@@ -79,7 +83,14 @@ _DEFAULT_RATES = {
 }
 
 
+rate_source = None   # installed by fx.install() when FX_PROVIDER=live: returns live rates, None if none fetched yet, raises Err(503) if stale
+
+
 def mid_rates() -> dict[str, Decimal]:
+    if rate_source is not None:
+        live = rate_source()
+        if live:
+            return live
     raw = json.loads(os.getenv("FX_RATES_JSON", "null")) or _DEFAULT_RATES
     out = {k.upper(): Decimal(str(v)) for k, v in raw.items()}
     out.setdefault("KES", Decimal(1))

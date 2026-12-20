@@ -3,7 +3,7 @@ from datetime import timedelta
 from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-from . import commerce, ledger
+from . import commerce, ledger, pricing
 from .config import mid_rates, settings
 from .models import (AuditEvent, Evidence, Funding, FxQuote, LedgerEntry, Milestone, Notification, Payout, Project, ProjectMember, UnmatchedPayment, User, Vendor, utcnow)
 from .realtime import queue_event
@@ -83,9 +83,9 @@ def get_project(db: Session, user: User, project_id: int, roles: tuple[str, ...]
 def _build_quote(db: Session, user: User, ccy: str, amount_minor: int, method: str) -> FxQuote:
     mid = mid_rates()[ccy]
     mid_ppm = int(mid * Decimal(1_000_000))
-    spread = 0 if ccy == "KES" else settings.fx_spread_bps  # no FX happens on KES
+    spread = 0 if ccy == "KES" else pricing.spread_bps()  # no FX happens on KES
     rate_ppm = mid_ppm * (10_000 - spread) // 10_000
-    fee_bps = settings.method_fee_bps.get(method, settings.fee_bps)
+    fee_bps = pricing.fee_bps(method)
     fee_src = -(-amount_minor * fee_bps // 10_000)  # ceil
     gross_kes = amount_minor * rate_ppm // 1_000_000
     fee_kes = fee_src * rate_ppm // 1_000_000

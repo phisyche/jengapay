@@ -31,10 +31,10 @@ def funded_project(c, admin, usd=1000, budget=500_000, inspector=False):
 def test_quote_math(c):
     t, _ = c.register(uid())
     q = c.req("POST", "/fx/quote", t, json={"currency": "usd", "amount": 1000}).json()
-    # 1% fee, 0.6% spread on 129.80 -> 129.02 rate; net = 990 USD * 129.02
-    assert q["fee"] == 10.0
-    assert abs(q["customer_rate"] - 129.80 * 0.994) < 1e-6
-    assert abs(q["recipient_gets_kes"] - 990 * 129.80 * 0.994) < 1.0
+    # card: 3.5% fee, 0.7% spread on 129.80; net = 965 USD * customer rate
+    assert q["fee"] == 35.0
+    assert abs(q["customer_rate"] - 129.80 * 0.993) < 1e-6
+    assert abs(q["recipient_gets_kes"] - 965 * 129.80 * 0.993) < 1.0
 
 
 def test_quote_rejects_bad_currency_and_tiny_amount(c):

@@ -9,7 +9,7 @@
   /* ---- navigation ---- */
   NAV.diaspora.splice(2, 0, ['stores', 'Partner stores'], ['wallet', 'Wallet']);
   NAV.diaspora.push(['invoices', 'Invoices']); NAV.vendor.push(['invoices', 'Invoices']); NAV.family.push(['invoices', 'Invoices']);
-  NAV.admin.splice(NAV.admin.length - 1, 0, ['a-treasury', 'Treasury'], ['invoices', 'Invoices']);
+  NAV.admin.splice(NAV.admin.length - 1, 0, ['a-treasury', 'Treasury'], ['invoices', 'Invoices'], ['a-waitlist', 'Waitlist']);
 
   /* ---- duration on the project page and milestones ---- */
   const oProj = X.proj, oMs = X.ms;
@@ -52,7 +52,8 @@
       + `<div class="grid g3">${w.balances.map(b => `<div class="card"><div class="muted small">${esc(b.currency)}</div><div class="num" style="font-size:26px">${num(b.balance, 2)}</div></div>`).join('')}</div>
       <div class="row" style="margin:14px 0;gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="wdeposit">Add money</button><button class="btn" data-act="wfund">Pay a project from wallet</button></div>
       <div class="card"><h3>Exchange</h3><div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${sel('wx-from', W.frm)}<span>to</span>${sel('wx-to', W.to)}<input id="wx-amt" type="number" min="1" step="0.01" placeholder="Amount" style="max-width:140px"><button class="btn primary" data-act="wconvert">Exchange</button></div><div class="muted small" id="wx-q" style="margin-top:8px">Enter an amount to see the rate. Our margin is ${w.spread_pct}% off the mid-market rate.</div></div>
-      <h2 style="margin:26px 0 12px">Activity</h2>` + table(['When', 'What', 'Amount', 'Status'], w.history.map(t => [ago(t.at), t.kind === 'convert' ? `Exchange ${esc(t.currency)} to ${esc(t.to_currency)} at ${num(t.rate, 4)}` : t.kind === 'fund' ? `Paid project #${t.project_id}` : `Deposit ${esc(t.reference || '')}`, t.kind === 'convert' ? `${money(t.currency, t.amount)} → ${money(t.to_currency, t.to_amount)}` : money(t.currency, t.amount), `<span class="chip ${t.status === 'completed' ? 'ok' : 'warn'}">${esc(t.status)}</span>`]), 'No wallet activity yet.');
+      <h2 style="margin:26px 0 12px">Activity</h2>` + table(['When', 'What', 'Amount', 'Status'], w.history.map(t => [ago(t.at), t.kind === 'convert' ? `Exchange ${esc(t.currency)} to ${esc(t.to_currency)} at ${num(t.rate, 4)}` : t.kind === 'fund' ? `Paid project #${t.project_id}` : `Deposit ${esc(t.reference || '')}`, t.kind === 'convert' ? `${money(t.currency, t.amount)} → ${money(t.to_currency, t.to_amount)}` : money(t.currency, t.amount), `<span class="chip ${t.status === 'completed' ? 'ok' : 'warn'}">${esc(t.status)}</span>`]), 'No wallet activity yet.')
+      + (w.fx && w.fx.attribution ? `<p class="muted small" style="margin-top:12px"><a href="${esc(w.fx.attribution.url)}" target="_blank" rel="noopener nofollow">${esc(w.fx.attribution.text)}</a>. Reference mid-market rates, updated daily.</p>` : '');
   };
   let qTimer;
   document.addEventListener('input', e => {
@@ -88,11 +89,11 @@
   PAGES['a-treasury'] = async () => {
     const [t, pend, vs] = await Promise.all([call('GET', '/admin/treasury'), call('GET', '/admin/wallet/pending'), call('GET', '/admin/vendors')]);
     const cols = ['customer_wallets', 'escrow', 'fx_position', 'revenue', 'clearing', 'suspense', 'pending_deposits'];
-    const L = { customer_wallets: 'Customer wallets', escrow: 'Held in escrow', fx_position: 'Our FX position', revenue: 'Revenue', clearing: 'Clearing', suspense: 'Suspense', pending_deposits: 'Deposits awaiting bank' };
+    const L = { customer_wallets: 'Customer wallets', escrow: 'Held in escrow', fx_position: 'Our FX position', revenue: 'Revenue', clearing: 'Received (clearing)', suspense: 'Suspense', pending_deposits: 'Deposits awaiting bank' };
     const stores = vs.filter(v => v.category === 'Supermarket');
     return head('Treasury', 'Our balances in each currency, from the ledger. Match them against the real bank accounts. A negative FX position is a currency we owe customers and must hold or hedge.')
       + (Object.keys(t.unbalanced).length ? `<div class="err">Ledger does not balance in: ${esc(Object.keys(t.unbalanced).join(', '))}</div>` : '')
-      + table(['Currency', ...cols.map(c => L[c])], Object.entries(t.currencies).map(([c, d]) => [`<b>${esc(c)}</b>`, ...cols.map(k => d[k] == null ? '<span class="muted">-</span>' : `<span class="num">${num(Math.abs(d[k]) < 0.005 ? 0 : (k === 'revenue' || k === 'clearing' ? -d[k] : d[k]), 2)}</span>`)]), 'No balances yet.')
+      + table(['Currency', ...cols.map(c => L[c])], Object.entries(t.currencies).map(([c, d]) => [`<b>${esc(c)}</b>`, ...cols.map(k => d[k] == null ? '<span class="muted">-</span>' : `<span class="num">${num(Math.abs(d[k]) < 0.005 ? 0 : (k === 'clearing' ? -d[k] : d[k]), 2)}</span>`)]), 'No balances yet.')
       + '<p class="muted small">' + esc(t.note) + '</p>'
       + `<h2 style="margin:26px 0 12px">Deposits to confirm</h2>` + table(['Ref', 'Sender', 'Amount', ''], pend.map(p => [esc(p.reference), esc(p.user), money(p.currency, p.amount), `<button class="btn sm primary" data-act="wdec" data-id="${p.id}" data-a="confirm">Money arrived</button> <button class="btn sm danger" data-act="wdec" data-id="${p.id}" data-a="reject">Reject</button>`]), 'Nothing waiting.')
       + `<h2 style="margin:26px 0 12px">Partner stores</h2>` + table(['Store', 'Partner code', 'Commission', ''], stores.map(v => [esc(v.name), esc(v.partner_slug || 'not linked'), v.partner_slug ? (v.commission_bps / 100) + '%' : '-', `<button class="btn sm" data-act="cfgpartner" data-id="${v.id}" data-slug="${esc(v.partner_slug || '')}" data-bps="${v.commission_bps || 0}">Edit</button>`]), 'No supermarkets registered.');
@@ -128,4 +129,46 @@
       async v => { const f = $('#x-file').files[0]; let u = v.url; if (f) u = (await API_upload(f)).url; if (!u) throw new Error('Choose a file or paste a link'); await call('POST', `/invoices/${el.dataset.id}/docs`, { url: u, name: v.name, kind: v.kind }); closeModal(); toast('Attached'); openInvoice(el.dataset.id); }),
   });
   const API_upload = f => api.API.upload(f);
+
+  /* ---- admin: live rates + pricing (added to Treasury) ---- */
+  const baseTreasury = PAGES['a-treasury'];
+  PAGES['a-treasury'] = async () => {
+    const [html, fxs, pr] = await Promise.all([baseTreasury(), call('GET', '/admin/fx'), call('GET', '/admin/pricing')]);
+    const p = pr.current, M = { bank: 'Bank transfer', mpesa_paybill: 'M-Pesa paybill', mpesa_stk: 'M-Pesa prompt', card: 'Card', wallet: 'From wallet' };
+    const age = fxs.age_hours == null ? 'never fetched' : fxs.age_hours < 1 ? 'under an hour ago' : Math.round(fxs.age_hours) + ' hours ago';
+    return html
+      + `<h2 style="margin:26px 0 12px">Exchange rates</h2><div class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><div><span class="chip ${fxs.fresh ? 'ok' : 'bad'}">${esc(fxs.source === 'static' ? 'Placeholder rates' : fxs.source === 'manual' ? 'Set by hand' : 'Live feed')}</span> <span class="muted small">updated ${esc(age)}</span></div>
+        <div class="row" style="gap:8px"><button class="btn sm" data-act="fxrefresh">Refresh now</button><button class="btn sm" data-act="fxmanual">Set a rate by hand</button></div></div>
+        ${fxs.provider !== 'live' ? '<p class="err" style="margin-top:10px">The live feed is off. Set FX_PROVIDER=live. Until then quotes use placeholder rates.</p>' : ''}
+        <div class="row" style="gap:18px;flex-wrap:wrap;margin-top:12px">${Object.entries(fxs.current).map(([c, v]) => `<div><div class="muted small">${esc(c)}</div><b class="num">${num(v, 4)}</b></div>`).join('')}</div>
+        <p class="muted small" style="margin-top:10px">KES per unit. Source: Exchange Rate API, daily mid-market rates. A feed older than 72 hours stops exchange quotes instead of using a wrong rate.</p></div>`
+      + `<h2 style="margin:26px 0 12px">Pricing</h2><div class="card"><div class="row between" style="flex-wrap:wrap;gap:8px"><b>What senders pay</b><button class="btn sm primary" data-act="editpricing">Edit pricing</button></div>
+        <div class="row" style="gap:18px;flex-wrap:wrap;margin:12px 0"><div><div class="muted small">Exchange spread</div><b class="num">${(p.fx_spread_bps / 100).toFixed(2)}%</b></div>${Object.entries(p.method_fee_bps).map(([m, b]) => `<div><div class="muted small">${esc(M[m] || m)} fee</div><b class="num">${(b / 100).toFixed(2)}%</b> <span class="muted small">(${((b + p.fx_spread_bps) / 100).toFixed(2)}% all-in)</span></div>`).join('')}<div><div class="muted small">Store commission</div><b class="num">${(p.partner_commission_bps / 100).toFixed(2)}%</b></div></div>
+        <p class="muted small">All-in is the fee plus the exchange spread. The global average cost of sending money is about ${pr.global_average_cost_pct}% (World Bank). Card fees must stay above what the card processor charges us: check your contract. Changes apply to new quotes only.</p></div>`;
+  };
+  Object.assign(A, {
+    fxrefresh: async () => { try { await call('POST', '/admin/fx/refresh'); toast('Rates refreshed'); refresh(true); } catch (e) { toast('Could not refresh', e.message, true); } },
+    fxmanual: () => formModal('fxm', 'Set a rate by hand', 'Use only if the feed is down. It must be within 10% of the current rate, and the next refresh replaces it.', [{ k: 'ccy', label: 'Currency', type: 'select', opts: ['USD', 'AED', 'SAR', 'QAR', 'GBP', 'EUR'].map(c => [c, c]), value: 'USD' }, { k: 'rate', label: 'KES per 1 unit', type: 'number', min: 0.0001, step: '0.0001', req: 1 }], 'Save rate',
+      async v => { await call('POST', '/admin/fx/manual', { currency: v.ccy, kes_per_unit: +v.rate }); ok('Rate saved'); }),
+    editpricing: async () => { const p = (await call('GET', '/admin/pricing')).current, m = p.method_fee_bps;
+      formModal('prc', 'Edit pricing', 'Basis points: 100 = 1%. Applies to new quotes. Existing quotes keep their numbers.', [
+        { k: 'spread', label: 'Exchange spread', type: 'number', min: 0, max: 500, step: '1', value: p.fx_spread_bps, req: 1 },
+        { k: 'bank', label: 'Fee: bank transfer', type: 'number', min: 0, max: 1000, step: '1', value: m.bank, req: 1 }, { k: 'mpesa', label: 'Fee: M-Pesa', type: 'number', min: 0, max: 1000, step: '1', value: m.mpesa_paybill, req: 1 },
+        { k: 'card', label: 'Fee: card', type: 'number', min: 0, max: 1000, step: '1', value: m.card, req: 1 }, { k: 'wallet', label: 'Fee: paying from wallet', type: 'number', min: 0, max: 1000, step: '1', value: m.wallet, req: 1 },
+        { k: 'comm', label: 'Default store commission', type: 'number', min: 0, max: 2500, step: '1', value: p.partner_commission_bps, req: 1 }], 'Save pricing',
+        async v => { await call('PUT', '/admin/pricing', { fx_spread_bps: +v.spread, default_fee_bps: p.default_fee_bps, method_fee_bps: { bank: +v.bank, mpesa_paybill: +v.mpesa, mpesa_stk: +v.mpesa, card: +v.card, wallet: +v.wallet }, partner_commission_bps: +v.comm }); ok('Pricing saved'); }); },
+  });
+
+  /* ---- admin: waitlist ---- */
+  const csvCell = v => { v = String(v ?? ''); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  PAGES['a-waitlist'] = async () => {
+    const w = await call('GET', '/admin/waitlist');
+    window.__wl = w.rows;
+    return head('Waitlist', `${w.total} people signed up on the landing page.`) + `<div class="row" style="gap:8px;margin-bottom:12px"><button class="btn sm" data-act="wlcsv">Download CSV</button></div>`
+      + table(['Joined', 'Name', 'Email', 'Country', 'Wants to pay for', 'Language'], w.rows.map(x => [ago(x.at), esc(x.name), esc(x.email), esc(x.country), esc(x.interest), esc(x.lang)]), 'Nobody yet. Share the home page.');
+  };
+  A.wlcsv = () => {
+    const rows = [['joined', 'name', 'email', 'country', 'interest', 'language'], ...(window.__wl || []).map(x => [x.at.slice(0, 10), x.name, x.email, x.country, x.interest, x.lang])];
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([rows.map(r => r.map(csvCell).join(',')).join('\n')], { type: 'text/csv' })); a.download = 'waitlist.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  };
 });

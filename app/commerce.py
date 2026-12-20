@@ -18,7 +18,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import ledger
+from . import fx, ledger, pricing
 from .config import mid_rates, settings
 from .db import get_db
 from .files import safe_url
@@ -226,7 +226,7 @@ def _pair(frm: str, to: str) -> tuple[int, int]:
     if frm == to:
         _fail(422, "Pick two different currencies")
     mid = int(rates[frm] / rates[to] * 1_000_000)
-    return mid, mid * (10_000 - settings.fx_spread_bps) // 10_000
+    return mid, mid * (10_000 - pricing.spread_bps()) // 10_000
 
 
 def _check_amount(ccy: str, minor: int):
@@ -253,7 +253,7 @@ def convert(db: Session, user: User, frm: str, to: str, amount_minor: int) -> Wa
                 + ([(f"revenue:fx:{to}", spread, to)] if spread > 0 else []), memo=f"{frm}->{to}")
     _issue(db, kind="exchange", ref_type="wallet", ref_id=tx.id, user_id=user.id, ccy=frm, paid=True, subtotal=amount_minor, total=amount_minor,
            fee=amount_minor - got * 1_000_000 // mid if mid else 0,
-           lines=[{"desc": f"Sold {frm} {amount_minor / 100:,.2f}, bought {to} {got / 100:,.2f} at {rate / 1e6:.6f} {to}/{frm} (mid {mid / 1e6:.6f}, spread {settings.fx_spread_bps / 100:g}%)",
+           lines=[{"desc": f"Sold {frm} {amount_minor / 100:,.2f}, bought {to} {got / 100:,.2f} at {rate / 1e6:.6f} {to}/{frm} (mid {mid / 1e6:.6f}, spread {pricing.spread_bps() / 100:g}%)",
                    "amount_minor": amount_minor}])
     return tx
 
@@ -313,8 +313,8 @@ def _tx_out(t: WalletTxn) -> dict:
 def wallet(user: User = Depends(current_user), db: Session = Depends(get_db)):
     bal, rates = _balances(db, user.id), mid_rates()
     txs = db.scalars(select(WalletTxn).where(WalletTxn.user_id == user.id).order_by(WalletTxn.id.desc()).limit(40)).all()
-    return {"balances": [{"currency": c, "balance": bal.get(c, 0) / 100} for c in sorted(rates)], "spread_pct": settings.fx_spread_bps / 100,
-            "rates_to_kes": {c: float(v) for c, v in rates.items()}, "can_instant_deposit": bool(settings.demo or settings.env == "dev"),
+    return {"balances": [{"currency": c, "balance": bal.get(c, 0) / 100} for c in sorted(rates)], "spread_pct": pricing.spread_bps() / 100,
+            "rates_to_kes": {c: float(v) for c, v in rates.items()}, "fx": fx.status(), "can_instant_deposit": bool(settings.demo or settings.env == "dev"),
             "bank": {k: v for k, v in settings.bank_instructions.items() if v}, "history": [_tx_out(t) for t in txs]}
 
 
@@ -614,7 +614,7 @@ async def partner_webhook(slug: str, request: Request, db: Session = Depends(get
 
 class PartnerCfg(BaseModel):
     partner_slug: str | None = Field(default=None, pattern="^[a-z0-9-]{2,30}$")
-    commission_bps: int = Field(ge=0, le=2500)
+    commission_bps: int | None = Field(default=None, ge=0, le=2500)   # omitted: use the pricing default
 
 
 @r.patch("/admin/vendors/{vid}/partner")
@@ -623,7 +623,8 @@ def configure_partner(vid: int, body: PartnerCfg, admin: User = Depends(require_
     v = db.get(Vendor, vid)
     if not v:
         _fail(404, "Vendor not found")
-    v.partner_slug, v.commission_bps = body.partner_slug, body.commission_bps
+    v.partner_slug = body.partner_slug
+    v.commission_bps = pricing.get()["partner_commission_bps"] if body.commission_bps is None else body.commission_bps
     try:
         db.commit()
     except IntegrityError:

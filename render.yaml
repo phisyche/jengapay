@@ -29,6 +29,7 @@ services:
       - { key: DEMO_PASSWORD, value: Demo-Pass-2026 }
       - { key: MOCK_SETTLE_DELAY_S, value: "4" }
       - { key: DARAJA_SIM, value: "1" }
+      - { key: FX_PROVIDER, value: "live" }
       - { key: FUNDING_PROVIDER, value: daraja }
       - { key: DARAJA_BASE, value: "https://jengapay-5xts.onrender.com/sim/daraja" }
       - { key: DARAJA_CONSUMER_KEY, value: demo-consumer-key }

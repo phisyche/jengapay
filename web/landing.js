@@ -109,6 +109,7 @@
     $('#c-tot').textContent = `${pct.toFixed(2)}%`;
     $('#c-bar').style.width = Math.min(100, pct / 6.4 * 100) + '%';
     $('#c-avg').textContent = `${T().cost} ${pct.toFixed(2)}%. ${T().avg}`;
+    if (R.attribution) { let a = $('#c-credit'); if (!a) { a = document.createElement('a'); a.id = 'c-credit'; a.rel = 'noopener nofollow'; a.target = '_blank'; a.className = 'credit'; $('#c-note').after(a); } a.href = R.attribution.url; a.textContent = R.attribution.text; }
     if (R.as_of) $('#c-note').textContent = `${(lang === 'sw' ? SW.c_note : $('#c-note').dataset.en)} ${new Date(R.as_of).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`;
   }
   $('#calc').addEventListener('submit', (e) => e.preventDefault());

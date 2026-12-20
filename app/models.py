@@ -342,3 +342,23 @@ class WaitlistEntry(Base):
     interest: Mapped[str] = mapped_column(String(20))
     lang: Mapped[str] = mapped_column(String(2), default="en")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class FxRate(Base):
+    """Append-only history of KES per 1 unit of a currency. The newest row per currency is the live rate."""
+    __tablename__ = "fx_rates"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    ccy: Mapped[str] = mapped_column(String(3), index=True)
+    rate_ppm: Mapped[int] = mapped_column(BigInteger)   # KES per unit x 1e6
+    source: Mapped[str] = mapped_column(String(12))     # er-api | manual
+    provider_ts: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class AppSetting(Base):
+    """Admin-editable settings (pricing). Env values are the defaults; a row here overrides them."""
+    __tablename__ = "app_settings"
+    key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

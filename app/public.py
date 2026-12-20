@@ -10,7 +10,6 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from .config import mid_rates, settings
 from .db import get_db
 from .models import User, WaitlistEntry
 from .security import require_admin

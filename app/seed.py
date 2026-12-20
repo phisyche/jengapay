@@ -207,7 +207,7 @@ def seed_shop(db: Session):
 
 def seed_partners(db: Session):
     """Idempotent: partner-store config (commission is an ASSUMED 2%; real terms come from each agreement), Quickmart, and demo wallets."""
-    from . import commerce
+    from . import commerce, pricing
     from .models import WalletTxn
     pw = hash_password(settings.demo_password)
     if not db.scalar(select(User).where(User.email == "quickmart" + D)):
@@ -219,7 +219,7 @@ def seed_partners(db: Session):
     for name, slug in (("Naivas (demo)", "naivas"), ("Kanini Haraka (demo)", "kanini-haraka"), ("Quickmart (demo)", "quickmart")):
         v = db.scalar(select(Vendor).where(Vendor.name == name))
         if v and not v.partner_slug:
-            v.partner_slug, v.commission_bps = slug, 200
+            v.partner_slug, v.commission_bps = slug, pricing.get()["partner_commission_bps"]
     for email, ccy, amt in (("wanjiru", "USD", 500_00), ("wanjiru", "AED", 1_500_00)):
         u = db.scalar(select(User).where(User.email == email + D))
         if u and not db.scalar(select(WalletTxn.id).where(WalletTxn.user_id == u.id, WalletTxn.kind == "deposit", WalletTxn.ccy == ccy)):
