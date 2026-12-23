@@ -19,3 +19,11 @@ Still UNTESTED/assumed: no real store API or agreement exists (sim only); commis
 - Live FX feed (open.er-api.com, daily, attribution shown). Verified on Render: 6 rows fetched at first startup. Rates older than 72 h stop FX quotes; admin can set a rate by hand.
 - Pricing is editable in Admin > Treasury > Pricing. Defaults are assumptions to be checked against real processor and store contracts: spread 0.70%, bank 0.75%, M-Pesa 0.90%, card 3.50%, wallet 0.50%, partner commission 2.5%.
 - Live DB at migration 0007.
+
+## 2026-12-20/21: app redesign and role homes
+- Password rules (blank and common passwords rejected, 10 to 128 characters), show/hide eye and rule meter on every password field, 14 tests.
+- Whole web app moved to the landing page's look (indigo base, violet brand, mint for money and primary actions), with depth and motion that respect reduced-motion.
+- Sender Home (GET /me/overview): totals, needs-you list, monthly chart, delivered-by-kind donut, project rings, activity, wallet. Menu cut to Home, Projects, Shop, Wallet, Invoices, Account.
+- Admin menu grouped into six entries with sub-tabs; admin Overview, vendor, inspector and family homes added.
+- 99 tests pass; live deploy 4fab1c5; live DB at migration 0007; FX feed fetching on Render.
+- Known gaps: long admin tables only restyled, family gets no actionable items, new UI strings are English only, Swahili copy needs native review.
